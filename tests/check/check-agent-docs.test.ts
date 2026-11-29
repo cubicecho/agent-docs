@@ -254,3 +254,77 @@ describe('rule 9: haxelib', () => {
     ]);
   });
 });
+
+describe('rule 10: llms.txt generated on pack, not committed', () => {
+  const haxelibAfter = (change: (root: string) => void): string[] => {
+    const root = copyFixture('haxelib');
+    change(root);
+    return checkAgentDocs(root).problems;
+  };
+  const withoutExec = (root: string): void =>
+    editJson(join(root, '.releaserc.json'), (release) => ({
+      ...release,
+      plugins: (release.plugins as unknown[]).filter((p) => {
+        const isExec = Array.isArray(p) && p[0] === '@semantic-release/exec';
+        return isExec === false;
+      }),
+    }));
+
+  it('follows npm run from prepack to the script that writes llms.txt', () => {
+    expect(problemsAfter(() => {})).toEqual([]);
+  });
+
+  it('fails a published package whose prepack does not write llms.txt', () => {
+    expect(
+      problemsAfter((root) =>
+        editJson(join(root, 'package.json'), (pkg) => ({ ...pkg, scripts: { prepack: 'npm run build' } })),
+      ),
+    ).toEqual([
+      'package.json has no prepack that writes llms.txt, so a publish can ship a stale one: add "prepack": "npm run build && agent-docs llms".',
+    ]);
+  });
+
+  it('does not count llms --check as writing llms.txt', () => {
+    expect(
+      problemsAfter((root) =>
+        editJson(join(root, 'package.json'), (pkg) => ({ ...pkg, scripts: { prepack: 'agent-docs llms --check' } })),
+      ),
+    ).toHaveLength(1);
+  });
+
+  it('fails a generated llms.txt that git still tracks', () => {
+    expect(problemsAfter((root) => writeFileSync(join(root, '.gitignore'), 'dist\n'))).toEqual([
+      'llms.txt is generated when the package is packed, so git shouldn\'t track it: add it to .gitignore and run "git rm --cached llms.txt".',
+    ]);
+  });
+
+  it('leaves a private package alone', () => {
+    expect(
+      problemsAfter((root) => {
+        editJson(join(root, 'package.json'), (pkg) => ({ ...pkg, private: true, scripts: {} }));
+        rmSync(join(root, '.gitignore'));
+      }),
+    ).toEqual([]);
+  });
+
+  it('fails a haxelib release that writes no llms.txt before the zip', () => {
+    expect(haxelibAfter(withoutExec)).toEqual([
+      '.releaserc.json writes no llms.txt before semantic-release-haxelib zips: add ["@semantic-release/exec", { "prepareCmd": "npx -y @cubicecho/agent-docs llms" }] before it, and "@semantic-release/exec" to devDependencies.',
+    ]);
+  });
+
+  it('accepts a haxelib clone without llms.txt when the release writes it', () => {
+    expect(haxelibAfter((root) => rmSync(join(root, 'llms.txt')))).toEqual([]);
+  });
+
+  it('still fails a missing llms.txt when nothing writes it', () => {
+    expect(
+      haxelibAfter((root) => {
+        withoutExec(root);
+        rmSync(join(root, 'llms.txt'));
+      }),
+    ).toContain(
+      '.releaserc.json lists "llms.txt" in "additionalFiles", but it doesn\'t exist (the plugin skips it silently): fix or remove the entry.',
+    );
+  });
+});

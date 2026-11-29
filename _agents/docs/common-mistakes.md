@@ -2,18 +2,23 @@
 
 The mistakes that make `llms` or `check` fail, or let a stale index through, each with its fix.
 
-## Checking llms.txt after a build that regenerates it
+## Committing llms.txt in a package that is packed
 
-`llms --check` then compares the file with itself and always passes. Run it before the build, and keep the generator out of `build` and `prepack`.
+The committed copy drifts from the pages between releases, and a `git diff` after a regenerating build passes every time. Generate it in `prepack` and keep it out of git:
 
 ```json
-"build": "tsc -p tsconfig.build.json",
-"llms:check": "agent-docs llms --check"
+"prepack": "npm run build && agent-docs llms"
 ```
+
+```gitignore
+/llms.txt
+```
+
+Only a package installed straight from its repo commits llms.txt and runs `llms --check`.
 
 ## Editing llms.txt or a generated export page by hand
 
-The next `llms` run overwrites it, and `llms --check` fails until then. Change the page in `_agents/docs/` or the doc comment in `src/`, then rerun `agent-docs llms`. A hand-written page placed in `_agents/docs/exports/` stops `llms` with "was written by hand"; move it to another folder.
+The next `llms` run, and every `prepack`, overwrites it. Change the page in `_agents/docs/` or the doc comment in `src/`, then rerun `agent-docs llms`. A hand-written page placed in `_agents/docs/exports/` stops `llms` with "was written by hand"; move it to another folder.
 
 ## A blank line between a doc comment and its declaration
 

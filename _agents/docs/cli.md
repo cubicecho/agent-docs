@@ -6,7 +6,7 @@
 
 ```sh
 agent-docs llms                     # write llms.txt
-agent-docs llms --check             # CI: exit 1 if llms.txt or an export page is missing or stale
+agent-docs llms --check             # CI, in a repo that commits llms.txt: exit 1 if it or an export page is stale
 agent-docs llms --stdout            # print what would be written, write nothing
 agent-docs llms --base-url https://org.github.io/pkg/   # add a "Base URL:" line
 ```

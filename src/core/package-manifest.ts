@@ -28,6 +28,8 @@ export interface PackageManifest {
   nodeRange?: string;
   /** `peerDependencies`, in the order written. */
   peers: PeerDependency[];
+  /** `scripts`, keeping only string-valued entries. */
+  scripts: Record<string, string>;
 }
 
 /**
@@ -54,6 +56,7 @@ export function readPackageManifest(root: string): PackageManifest | undefined {
     exports: parsed.exports,
     nodeRange: stringField(engines, 'node'),
     peers: peerDependencies(parsed),
+    scripts: stringEntries(parsed.scripts),
   };
 }
 
@@ -74,4 +77,19 @@ function peerDependencies(manifest: JsonObject): PeerDependency[] {
     const isOptional = isJsonObject(entryMeta) && entryMeta.optional === true;
     return [{ name, range, isOptional }];
   });
+}
+
+/**
+ * The string-valued fields of a JSON object, such as `scripts`.
+ *
+ * @param value - The parsed field.
+ * @returns Its string entries; empty when it is not an object.
+ */
+function stringEntries(value: unknown): Record<string, string> {
+  if (isJsonObject(value) === false) {
+    return {};
+  }
+  return Object.fromEntries(
+    Object.entries(value).filter((entry): entry is [string, string] => typeof entry[1] === 'string'),
+  );
 }

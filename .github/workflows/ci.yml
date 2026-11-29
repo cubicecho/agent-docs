@@ -44,10 +44,11 @@ jobs:
         run: npm run build
 
       # The built CLI, not the source, so what ships is what checks this repo.
-      # The build does not write llms.txt, so the check compares against the
-      # committed file.
-      - name: llms.txt matches the pages and the exports it indexes
-        run: node dist/bin.js llms --check
+      # llms.txt isn't committed: prepack writes it at publish time. Writing it
+      # here fails on a page without a title or summary, and gives the check
+      # below an llms.txt whose links it can follow.
+      - name: llms.txt generates from the pages and the exports it indexes
+        run: node dist/bin.js llms
 
       - name: The agent docs meet the standard
         run: node dist/bin.js check
@@ -57,7 +58,8 @@ jobs:
       - name: The build actually emitted
         run: test -f dist/index.js && test -f dist/index.d.ts && test -f dist/bin.js
 
-      # What npm would publish, with prepack skipped since dist/ is built.
+      # What npm would publish, with prepack skipped since dist/ and llms.txt
+      # are already written.
       - name: The package ships the CLI and the agent docs
         run: |
           npm pack --dry-run --ignore-scripts 2>&1 | tee pack.log

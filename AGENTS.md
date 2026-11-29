@@ -11,12 +11,12 @@ skill, the code rules in `coding-standards`, and the docs standard this package 
 
 | | |
 | --- | --- |
-| `npm run check` | `check:biome`, `check:types`, then this repo's own `llms:check` and `docs:check` |
+| `npm run check` | `check:biome`, `check:types`, then this repo's own `llms` and `docs:check` |
 | `npm test` | vitest, one pass |
 | `npm run build` | emits `dist/` (the CLI is `dist/bin.js`) |
-| `npm run llms` | regenerates `llms.txt` from `_agents/docs/` and `src/` doc comments; commit it |
+| `npm run llms` | regenerates `llms.txt` from `_agents/docs/` and `src/` doc comments; it is gitignored, and `prepack` writes it for each publish |
 
-`llms`, `llms:check` and `docs:check` run the CLI from source (`node src/bin.ts`); CI runs the built
+`llms` and `docs:check` run the CLI from source (`node src/bin.ts`); CI runs the built
 `dist/bin.js` instead.
 
 ## Layout
@@ -27,7 +27,7 @@ skill, the code rules in `coding-standards`, and the docs standard this package 
 | `src/markdown` | GitHub anchors, link extraction, a page's title and summary |
 | `src/exports` | reading TypeScript: comments, doc summaries, declarations, `exports` entries, the export index |
 | `src/llms` | planning, writing and checking llms.txt and the generated export pages |
-| `src/check` | the nine `check` rules |
+| `src/check` | the ten `check` rules |
 | `src/cli` | argument handling; `src/bin.ts` is the executable |
 | `tests/fixtures` | sample packages the tests read; never linted or type-checked |
 

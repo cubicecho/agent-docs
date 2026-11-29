@@ -1,6 +1,6 @@
 # What check enforces
 
-`agent-docs check` holds a package to nine rules and prints one line per broken one, saying what to change. A private workspace root (`private: true` with `workspaces`) is held to the repo-level rules only: links, CLAUDE.md and `.agents/`.
+`agent-docs check` holds a package to ten rules and prints one line per broken one, saying what to change. A private workspace root (`private: true` with `workspaces`) is held to the repo-level rules only: links, CLAUDE.md and `.agents/`.
 
 1. **Page size.** Each page in the docs folder is at most 25 KB. Skills servers and file tools truncate larger reads.
 2. **Contents list.** A page over 100 lines lists every `##` heading as a `(#anchor)` link above its first `##`.
@@ -10,6 +10,7 @@
 6. **No hidden `.agents/`.** Only `.agents/skills/` may exist, because search tools skip dot-folders.
 7. **`files`.** A published `package.json` with a `files` list includes `llms.txt` and the docs folder, and not all of `_agents`.
 8. **LICENSE.** A published package has a `LICENSE`, `LICENCE` or `COPYING` file, and a package that is not a workspace root has at least one page.
-9. **haxelib.** With `haxelib.json` and a `.releaserc.json`, the `semantic-release-haxelib` plugin's `additionalFiles` lists `llms.txt` and every page, every listed file exists, and `LICENSE.md` exists. The plugin takes files, not folders, and skips a missing path silently.
+9. **haxelib.** With `haxelib.json` and a `.releaserc.json`, the `semantic-release-haxelib` plugin's `additionalFiles` lists `llms.txt` and every page, every listed file exists, and `LICENSE.md` exists. The plugin takes files, not folders, and skips a missing path silently. A missing `llms.txt` is fine when a release step writes it (rule 10).
+10. **Generated on pack.** A published `package.json` that ships `llms.txt` has a `prepack` (or `prepublishOnly`) that runs `agent-docs llms`, directly or through `npm run`; `--check` and `--stdout` don't count. A semantic-release-haxelib release lists an `@semantic-release/exec` `prepareCmd` that runs it before the haxelib plugin. Either way, `.gitignore` holds `llms.txt` or `/llms.txt`. A package that nothing packs commits llms.txt instead, and this rule leaves it alone.
 
 `agent-docs llms` fails on its own problems: a page without a `# Title` or a summary paragraph, a manifest without a name or description, an `exports` entry whose `src/` file is missing, a re-export of a missing module, an `export` statement it can't read (such as `export =`), and an llms.txt over 25 KB.

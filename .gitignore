@@ -3,3 +3,6 @@ dist
 *.tsbuildinfo
 coverage
 *.tgz
+# Generated on pack (prepack); see _agents/docs/ci.md
+/llms.txt
+/_agents/docs/exports/

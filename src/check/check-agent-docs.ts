@@ -5,9 +5,17 @@ import { loadLlmsConfig } from '../core/config.ts';
 import { AgentDocsError } from '../core/errors.ts';
 import { markdownFiles } from '../core/files.ts';
 import { isJsonObject, readJsonFile } from '../core/json.ts';
-import { readPackageManifest } from '../core/package-manifest.ts';
+import { type PackageManifest, readPackageManifest } from '../core/package-manifest.ts';
 import { LIMIT_DEFAULTS, type LimitSettings } from '../defaults.ts';
 import { headings, links } from '../markdown/anchors.ts';
+import {
+  EXEC_PLUGIN,
+  EXEC_SUGGESTION,
+  ignoresLlms,
+  npmGeneratesLlms,
+  PREPACK_SUGGESTION,
+  releaseGeneratesLlms,
+} from './generation.ts';
 
 /** What {@link checkAgentDocs} found. */
 export interface CheckResult {
@@ -33,8 +41,9 @@ const LINKED_FILES = [LLMS_FILE, 'README.md', 'AGENTS.md'];
  * @remarks
  * The rules: pages within `pageLimitKb`, a contents list on a page over `contentsAfterLines`, relative links that
  * resolve inside the repo (README has none but `#anchor`s), the README's hidden pointer, CLAUDE.md as a link to
- * AGENTS.md, no hidden `.agents/`, a LICENSE and the right `files` for a published package, and the
- * semantic-release-haxelib file list. A private workspace root is held to the repo-level rules only.
+ * AGENTS.md, no hidden `.agents/`, a LICENSE and the right `files` for a published package, the
+ * semantic-release-haxelib file list, and llms.txt generated when the package is packed and kept out of git. A
+ * private workspace root is held to the repo-level rules only.
  */
 export function checkAgentDocs(root: string, overrides: Partial<LimitSettings> = {}): CheckResult {
   const limits = { ...LIMIT_DEFAULTS, ...overrides };
@@ -53,6 +62,7 @@ export function checkAgentDocs(root: string, overrides: Partial<LimitSettings> =
     ...repoProblems(root, isWorkspaceRoot),
     ...packageProblems(root, docsDir),
     ...haxelibProblems(root, pages),
+    ...generationProblems(root),
   );
   return { problems, pageCount: pages.length };
 }
@@ -254,21 +264,18 @@ function packageProblems(root: string, docsDir: string): string[] {
  * exist, so a page missing from the list never ships.
  */
 function haxelibProblems(root: string, pages: readonly string[]): string[] {
-  const releaseFile = ['.releaserc.json', '.releaserc'].find((file) => existsSync(join(root, file)));
-  const isHaxelib = existsSync(join(root, 'haxelib.json')) && releaseFile !== undefined;
-  if (isHaxelib === false || releaseFile === undefined) {
+  const release = readHaxelibRelease(root);
+  if (release === undefined) {
     return [];
   }
+  const { releaseFile, plugins, haxelibIndex, isJson } = release;
   const found: string[] = [];
-  let release: unknown;
-  try {
-    release = readJsonFile(root, releaseFile);
-  } catch {
+  if (isJson === false) {
     found.push(`${releaseFile} is not JSON, so the haxelib file list can't be checked: write it as JSON.`);
   }
-  const plugins = isJsonObject(release) && Array.isArray(release.plugins) ? release.plugins : [];
-  const haxelib = plugins.find((plugin) => Array.isArray(plugin) && plugin[0] === HAXELIB_PLUGIN);
+  const haxelib = plugins[haxelibIndex];
   if (Array.isArray(haxelib)) {
+    const generates = releaseGeneratesLlms(plugins, haxelibIndex);
     const options = isJsonObject(haxelib[1]) ? haxelib[1] : {};
     const listedFiles = Array.isArray(options.additionalFiles) ? options.additionalFiles : [];
     const listed = new Set(listedFiles.filter((f) => typeof f === 'string').map((f) => f.replace(/^\.\//, '')));
@@ -278,7 +285,10 @@ function haxelibProblems(root: string, pages: readonly string[]): string[] {
         `${releaseFile} ${HAXELIB_PLUGIN} "additionalFiles" lacks "${file}", so the haxelib zip won't contain it: add it.`,
       );
     }
-    for (const file of [...listed].filter((f) => existsSync(join(root, f)) === false)) {
+    // A release step writes llms.txt before the plugin zips, so a clone without it is fine.
+    const isMissing = (f: string): boolean =>
+      generates && f === LLMS_FILE ? false : existsSync(join(root, f)) === false;
+    for (const file of [...listed].filter(isMissing)) {
       found.push(
         `${releaseFile} lists "${file}" in "additionalFiles", but it doesn't exist (the plugin skips it silently): fix or remove the entry.`,
       );
@@ -288,4 +298,84 @@ function haxelibProblems(root: string, pages: readonly string[]): string[] {
     found.push('LICENSE.md is missing: the haxelib zip only takes a license file by that exact name.');
   }
   return found;
+}
+
+/** A haxelib package's semantic-release config, as rules 9 and 10 read it. */
+interface HaxelibRelease {
+  /** `.releaserc.json` or `.releaserc`. */
+  releaseFile: string;
+  /** Its `plugins` list; empty when it isn't JSON. */
+  plugins: unknown[];
+  /** Index of the semantic-release-haxelib entry in `plugins`, or -1. */
+  haxelibIndex: number;
+  /** Whether the file parsed as JSON. */
+  isJson: boolean;
+}
+
+/**
+ * Reads the release config of a package that has haxelib.json.
+ *
+ * @param root - Package root.
+ * @returns The config, or undefined without haxelib.json or a release config.
+ */
+function readHaxelibRelease(root: string): HaxelibRelease | undefined {
+  const releaseFile = ['.releaserc.json', '.releaserc'].find((file) => existsSync(join(root, file)));
+  if (existsSync(join(root, 'haxelib.json')) === false || releaseFile === undefined) {
+    return undefined;
+  }
+  let release: unknown;
+  let isJson = true;
+  try {
+    release = readJsonFile(root, releaseFile);
+  } catch {
+    isJson = false;
+  }
+  const plugins = isJsonObject(release) && Array.isArray(release.plugins) ? release.plugins : [];
+  const haxelibIndex = plugins.findIndex((plugin) => Array.isArray(plugin) && plugin[0] === HAXELIB_PLUGIN);
+  return { releaseFile, plugins, haxelibIndex, isJson };
+}
+
+/**
+ * Rule 10: whatever packs the package writes llms.txt first, and git doesn't track it.
+ *
+ * @param root - Package root.
+ * @returns One line per problem; none for a package nothing packs, such as one installed from git.
+ *
+ * @remarks
+ * npm runs `prepack` (or `prepublishOnly`) before it builds the tarball, and semantic-release-haxelib zips in its
+ * prepare step, so an `@semantic-release/exec` `prepareCmd` listed before it runs in time. A package installed
+ * straight from the repo, such as a HACS integration, commits llms.txt instead and runs `llms --check` in CI.
+ */
+function generationProblems(root: string): string[] {
+  const manifest = readPackageManifest(root);
+  const isNpm = manifest !== undefined && manifest.isPrivate === false && shipsLlms(manifest);
+  const release = readHaxelibRelease(root);
+  const isHaxelib = release !== undefined && release.haxelibIndex !== -1;
+  const found: string[] = [];
+  if (isNpm && npmGeneratesLlms(manifest) === false) {
+    found.push(
+      `package.json has no prepack that writes ${LLMS_FILE}, so a publish can ship a stale one: add ${PREPACK_SUGGESTION}.`,
+    );
+  }
+  if (isHaxelib && releaseGeneratesLlms(release.plugins, release.haxelibIndex) === false) {
+    found.push(
+      `${release.releaseFile} writes no ${LLMS_FILE} before ${HAXELIB_PLUGIN} zips: add ${EXEC_SUGGESTION} before it, and "${EXEC_PLUGIN}" to devDependencies.`,
+    );
+  }
+  if ((isNpm || isHaxelib) && ignoresLlms(root) === false) {
+    found.push(
+      `${LLMS_FILE} is generated when the package is packed, so git shouldn't track it: add it to .gitignore and run "git rm --cached ${LLMS_FILE}".`,
+    );
+  }
+  return found;
+}
+
+/**
+ * Whether a published package.json ships llms.txt: npm's default of everything, or `files` listing it.
+ *
+ * @param manifest - The package manifest.
+ * @returns True when the tarball would hold llms.txt.
+ */
+function shipsLlms(manifest: PackageManifest): boolean {
+  return manifest.files === undefined || manifest.files.some((f) => f.replace(/^\.\//, '') === LLMS_FILE);
 }

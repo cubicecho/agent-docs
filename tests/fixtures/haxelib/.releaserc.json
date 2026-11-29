@@ -1,12 +1,24 @@
 {
-  "branches": ["main"],
+  "branches": [
+    "main"
+  ],
   "plugins": [
     "@semantic-release/commit-analyzer",
+    [
+      "@semantic-release/exec",
+      {
+        "prepareCmd": "npx -y @cubicecho/agent-docs llms"
+      }
+    ],
     [
       "semantic-release-haxelib",
       {
         "haxelibPublish": true,
-        "additionalFiles": ["llms.txt", "./_agents/docs/01-install.md", "_agents/docs/common-mistakes.md"]
+        "additionalFiles": [
+          "llms.txt",
+          "./_agents/docs/01-install.md",
+          "_agents/docs/common-mistakes.md"
+        ]
       }
     ]
   ]

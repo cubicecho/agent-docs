@@ -24,22 +24,22 @@ Node 22 or later. No runtime dependencies.
 {
   "scripts": {
     "llms": "agent-docs llms",
-    "llms:check": "agent-docs llms --check",
-    "docs:check": "agent-docs check"
+    "docs:check": "agent-docs check",
+    "prepack": "npm run build && agent-docs llms"
   },
   "files": ["dist", "llms.txt", "_agents/docs"]
 }
 ```
 
 ```sh
-npm run llms        # write llms.txt, then commit it
-npm run llms:check  # in CI: fails when llms.txt is stale
-npm run docs:check  # in CI: fails when the docs fall short of the standard
+echo /llms.txt >> .gitignore   # prepack writes it on every publish, so git doesn't track it
+npm run llms                   # in CI: fails on a page without a title or summary
+npm run docs:check             # in CI: fails when the docs fall short of the standard
 ```
 
 ## Documentation
 
-- [llms.txt](https://github.com/cubicecho/agent-docs/blob/main/llms.txt), the index of everything below
+- [llms.txt](https://cdn.jsdelivr.net/npm/@cubicecho/agent-docs/llms.txt), the index of everything below, as the latest release ships it
 - [Install and wire up](https://github.com/cubicecho/agent-docs/blob/main/_agents/docs/01-install.md)
 - [The agent-docs command](https://github.com/cubicecho/agent-docs/blob/main/_agents/docs/cli.md)
 - [`_agents/llms.json`](https://github.com/cubicecho/agent-docs/blob/main/_agents/docs/config.md)
