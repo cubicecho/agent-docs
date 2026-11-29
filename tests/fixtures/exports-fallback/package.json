@@ -1,0 +1,4 @@
+{
+  "name": "fallback-fixture",
+  "description": "A package without an exports map."
+}

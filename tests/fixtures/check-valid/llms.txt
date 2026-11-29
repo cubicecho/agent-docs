@@ -1,0 +1,7 @@
+# @demo/valid
+
+> A package that meets the standard.
+
+## Docs
+
+- [Install](_agents/docs/01-install.md): How to install it.

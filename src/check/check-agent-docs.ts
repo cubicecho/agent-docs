@@ -1,0 +1,291 @@
+import { existsSync, lstatSync, readdirSync, readFileSync } from 'node:fs';
+import { dirname, join, relative } from 'node:path';
+import { BYTES_PER_KB, LLMS_FILE, POINTER_LINE, POINTER_TEXT } from '../consts.ts';
+import { loadLlmsConfig } from '../core/config.ts';
+import { AgentDocsError } from '../core/errors.ts';
+import { markdownFiles } from '../core/files.ts';
+import { isJsonObject, readJsonFile } from '../core/json.ts';
+import { readPackageManifest } from '../core/package-manifest.ts';
+import { LIMIT_DEFAULTS, type LimitSettings } from '../defaults.ts';
+import { headings, links } from '../markdown/anchors.ts';
+
+/** What {@link checkAgentDocs} found. */
+export interface CheckResult {
+  /** One line per problem, each saying what to change; empty when the package meets the standard. */
+  problems: string[];
+  /** How many pages the docs folder holds. */
+  pageCount: number;
+}
+
+const URL_SCHEME = /^[a-z][a-z0-9+.-]*:/i;
+const LICENSE_FILE = /^(LICEN[CS]E|COPYING)(\.|$)/i;
+const HAXELIB_PLUGIN = 'semantic-release-haxelib';
+/** Files whose relative links are checked, beside the pages. */
+const LINKED_FILES = [LLMS_FILE, 'README.md', 'AGENTS.md'];
+
+/**
+ * Checks a package against the agent documentation standard, changing nothing.
+ *
+ * @param root - Package root.
+ * @param overrides - Limits to change, for a test or an unusual repo.
+ * @returns The problems found and the page count.
+ *
+ * @remarks
+ * The rules: pages within `pageLimitKb`, a contents list on a page over `contentsAfterLines`, relative links that
+ * resolve inside the repo (README has none but `#anchor`s), the README's hidden pointer, CLAUDE.md as a link to
+ * AGENTS.md, no hidden `.agents/`, a LICENSE and the right `files` for a published package, and the
+ * semantic-release-haxelib file list. A private workspace root is held to the repo-level rules only.
+ */
+export function checkAgentDocs(root: string, overrides: Partial<LimitSettings> = {}): CheckResult {
+  const limits = { ...LIMIT_DEFAULTS, ...overrides };
+  const problems: string[] = [];
+  const setup = readSetup(root, problems);
+  if (setup === undefined) {
+    return { problems, pageCount: 0 };
+  }
+  const { docsDir, isWorkspaceRoot, pages } = setup;
+  if (pages.length === 0 && isWorkspaceRoot === false) {
+    problems.push(`${docsDir}/ has no pages: write the agent docs there, starting with 01-install.md.`);
+  }
+  problems.push(
+    ...pageProblems(root, pages, limits),
+    ...linkProblems(root, pages, isWorkspaceRoot),
+    ...repoProblems(root, isWorkspaceRoot),
+    ...packageProblems(root, docsDir),
+    ...haxelibProblems(root, pages),
+  );
+  return { problems, pageCount: pages.length };
+}
+
+/**
+ * Reads what every rule needs: the docs folder, its pages and whether this is a workspace root.
+ *
+ * @param root - Package root.
+ * @param problems - Receives a line when a config file can't be read; appended to in place.
+ * @returns The setup, or undefined when llms.json or package.json can't be read.
+ */
+function readSetup(
+  root: string,
+  problems: string[],
+): { docsDir: string; isWorkspaceRoot: boolean; pages: string[] } | undefined {
+  try {
+    const { docsDir } = loadLlmsConfig(root);
+    const isWorkspaceRoot = readPackageManifest(root)?.isWorkspaceRoot ?? false;
+    const pages = markdownFiles(root, docsDir).map((path) => join(root, path));
+    return { docsDir, isWorkspaceRoot, pages };
+  } catch (error) {
+    if (error instanceof AgentDocsError) {
+      problems.push(...error.problems);
+      return undefined;
+    }
+    throw error;
+  }
+}
+
+/**
+ * A path as messages show it.
+ *
+ * @param root - Package root.
+ * @param path - Absolute path.
+ * @returns The path relative to the root, or `.` for the root itself.
+ */
+function shown(root: string, path: string): string {
+  return relative(root, path) || '.';
+}
+
+/**
+ * Rules 1 and 2: page size, and a contents list on a long page.
+ *
+ * @param root - Package root.
+ * @param pages - Absolute page paths.
+ * @param limits - The size limits.
+ * @returns One line per page over a limit.
+ */
+function pageProblems(root: string, pages: readonly string[], limits: LimitSettings): string[] {
+  const { pageLimitKb, contentsAfterLines } = limits;
+  return pages.flatMap((page) => {
+    const text = readFileSync(page, 'utf8');
+    const found: string[] = [];
+    const size = Buffer.byteLength(text);
+    if (size > pageLimitKb * BYTES_PER_KB) {
+      found.push(
+        `${shown(root, page)} is ${Math.round(size / BYTES_PER_KB)} KB, over ${pageLimitKb} KB: split it by task.`,
+      );
+    }
+    const lineCount = text.split('\n').length;
+    if (lineCount > contentsAfterLines) {
+      const top = text.slice(0, Math.max(0, text.search(/^## /m)));
+      const missing = headings(text).filter((h) => h.level === 2 && top.includes(`(#${h.anchor})`) === false);
+      if (missing.length > 0) {
+        const anchors = missing.map((h) => `#${h.anchor}`).join(', ');
+        found.push(
+          `${shown(root, page)} is ${lineCount} lines; its contents list lacks ${anchors}: list each "##" heading above the first one.`,
+        );
+      }
+    }
+    return found;
+  });
+}
+
+/**
+ * Rule 3: every relative link resolves inside the repo, and the README has none but anchors.
+ *
+ * @param root - Package root.
+ * @param pages - Absolute page paths.
+ * @param isWorkspaceRoot - A private monorepo root, whose README is read on GitHub only.
+ * @returns One line per bad link.
+ */
+function linkProblems(root: string, pages: readonly string[], isWorkspaceRoot: boolean): string[] {
+  const readme = join(root, 'README.md');
+  const sources = [...pages, ...LINKED_FILES.map((file) => join(root, file)).filter((file) => existsSync(file))];
+  const found: string[] = [];
+  for (const file of sources) {
+    for (const href of links(readFileSync(file, 'utf8'))) {
+      const isAbsolute = URL_SCHEME.test(href) || href.startsWith('//');
+      if (isAbsolute) {
+        continue;
+      }
+      const [path, anchor] = href.split('#');
+      const isReadmeRelative = file === readme && path !== '' && isWorkspaceRoot === false;
+      if (isReadmeRelative) {
+        found.push(
+          `README.md links to ${href} relatively: npm and haxelib render the README away from the repo, so use an absolute URL.`,
+        );
+        continue;
+      }
+      const target = path === '' ? file : join(dirname(file), decodeURI(path));
+      if (relative(root, target).startsWith('..')) {
+        found.push(
+          `${shown(root, file)} links to ${href}, outside the repo: it breaks on GitHub and in the package. Use an absolute URL.`,
+        );
+        continue;
+      }
+      if (existsSync(target) === false) {
+        found.push(`${shown(root, file)} links to ${href}, which does not exist: fix the link or add the file.`);
+        continue;
+      }
+      if (anchor && target.endsWith('.md')) {
+        const known = new Set(headings(readFileSync(target, 'utf8')).map((h) => h.anchor));
+        if (known.has(anchor) === false) {
+          found.push(
+            `${shown(root, file)} links to ${href}; ${shown(root, target)} has no such heading: fix the anchor or the heading.`,
+          );
+        }
+      }
+    }
+  }
+  return found;
+}
+
+/**
+ * Rules 4 to 6: the README and its pointer, CLAUDE.md, and the hidden `.agents/` folder.
+ *
+ * @param root - Package root.
+ * @param isWorkspaceRoot - A private monorepo root, which needs no pointer.
+ * @returns One line per problem.
+ */
+function repoProblems(root: string, isWorkspaceRoot: boolean): string[] {
+  const found: string[] = [];
+  const readme = join(root, 'README.md');
+  if (existsSync(readme) === false) {
+    found.push('README.md is missing: write one for people, starting with the hidden pointer line.');
+  } else if (isWorkspaceRoot === false && readFileSync(readme, 'utf8').includes(`<!-- ${POINTER_TEXT}`) === false) {
+    found.push(`README.md lacks the hidden pointer: add ${POINTER_LINE} as its first line.`);
+  }
+  const claude = join(root, 'CLAUDE.md');
+  if (existsSync(claude)) {
+    const isLink = lstatSync(claude).isSymbolicLink();
+    const importsAgents = isLink || readFileSync(claude, 'utf8').includes('@AGENTS.md');
+    if (importsAgents === false) {
+      found.push('CLAUDE.md is a separate file: make it a symlink to AGENTS.md, or import it with "@AGENTS.md".');
+    }
+  }
+  const hidden = join(root, '.agents');
+  if (existsSync(hidden)) {
+    const strays = readdirSync(hidden).filter((name) => name !== 'skills');
+    if (strays.length > 0) {
+      found.push(`.agents/ holds ${strays.join(', ')}: move it with "git mv .agents _agents".`);
+    }
+  }
+  return found;
+}
+
+/**
+ * Rules 7 and 8: a published package ships a license, llms.txt and the pages, and never all of `_agents`.
+ *
+ * @param root - Package root.
+ * @param docsDir - The pages' folder, which `files` must list.
+ * @returns One line per problem; none for a private package.
+ */
+function packageProblems(root: string, docsDir: string): string[] {
+  const manifest = readPackageManifest(root);
+  if (manifest === undefined || manifest.isPrivate) {
+    return [];
+  }
+  const found: string[] = [];
+  const hasLicense = readdirSync(root).some((name) => LICENSE_FILE.test(name));
+  if (hasLicense === false) {
+    found.push('No LICENSE file: the published package carries no license text. Add one.');
+  }
+  if (manifest.files === undefined) {
+    return found;
+  }
+  const files = manifest.files.map((f) => f.replace(/^\.\//, '').replace(/\/$/, ''));
+  for (const needed of [LLMS_FILE, docsDir]) {
+    if (files.includes(needed) === false) {
+      found.push(`package.json "files" lacks "${needed}", so it never ships: add it.`);
+    }
+  }
+  if (files.includes('_agents')) {
+    found.push(`package.json "files" ships all of "_agents": list "${docsDir}" (and "_agents/skills") instead.`);
+  }
+  return found;
+}
+
+/**
+ * Rule 9: semantic-release-haxelib lists llms.txt and every page, every listed file exists, and LICENSE.md does.
+ *
+ * @param root - Package root.
+ * @param pages - Absolute page paths.
+ * @returns One line per problem; none unless the package has both haxelib.json and a release config.
+ *
+ * @remarks
+ * The plugin zips the class path plus `additionalFiles`, one file per entry, and silently skips a path that doesn't
+ * exist, so a page missing from the list never ships.
+ */
+function haxelibProblems(root: string, pages: readonly string[]): string[] {
+  const releaseFile = ['.releaserc.json', '.releaserc'].find((file) => existsSync(join(root, file)));
+  const isHaxelib = existsSync(join(root, 'haxelib.json')) && releaseFile !== undefined;
+  if (isHaxelib === false || releaseFile === undefined) {
+    return [];
+  }
+  const found: string[] = [];
+  let release: unknown;
+  try {
+    release = readJsonFile(root, releaseFile);
+  } catch {
+    found.push(`${releaseFile} is not JSON, so the haxelib file list can't be checked: write it as JSON.`);
+  }
+  const plugins = isJsonObject(release) && Array.isArray(release.plugins) ? release.plugins : [];
+  const haxelib = plugins.find((plugin) => Array.isArray(plugin) && plugin[0] === HAXELIB_PLUGIN);
+  if (Array.isArray(haxelib)) {
+    const options = isJsonObject(haxelib[1]) ? haxelib[1] : {};
+    const listedFiles = Array.isArray(options.additionalFiles) ? options.additionalFiles : [];
+    const listed = new Set(listedFiles.filter((f) => typeof f === 'string').map((f) => f.replace(/^\.\//, '')));
+    const wanted = [LLMS_FILE, ...pages.map((page) => relative(root, page).split('\\').join('/'))];
+    for (const file of wanted.filter((f) => listed.has(f) === false)) {
+      found.push(
+        `${releaseFile} ${HAXELIB_PLUGIN} "additionalFiles" lacks "${file}", so the haxelib zip won't contain it: add it.`,
+      );
+    }
+    for (const file of [...listed].filter((f) => existsSync(join(root, f)) === false)) {
+      found.push(
+        `${releaseFile} lists "${file}" in "additionalFiles", but it doesn't exist (the plugin skips it silently): fix or remove the entry.`,
+      );
+    }
+  }
+  if (existsSync(join(root, 'LICENSE.md')) === false) {
+    found.push('LICENSE.md is missing: the haxelib zip only takes a license file by that exact name.');
+  }
+  return found;
+}

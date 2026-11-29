@@ -1,0 +1,8 @@
+# demo.ds
+
+> Data structures for Haxe.
+
+## Docs
+
+- [Install](_agents/docs/01-install.md): Run haxelib install demo.ds.
+- [Common mistakes](_agents/docs/common-mistakes.md): The mistakes people make.

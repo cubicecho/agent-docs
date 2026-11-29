@@ -1,0 +1,13 @@
+{
+  "branches": ["main"],
+  "plugins": [
+    "@semantic-release/commit-analyzer",
+    [
+      "semantic-release-haxelib",
+      {
+        "haxelibPublish": true,
+        "additionalFiles": ["llms.txt", "./_agents/docs/01-install.md", "_agents/docs/common-mistakes.md"]
+      }
+    ]
+  ]
+}

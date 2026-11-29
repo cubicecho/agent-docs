@@ -1,0 +1,15 @@
+{
+  "name": "@demo/multi",
+  "description": "A package with several entry points.",
+  "type": "module",
+  "engines": { "node": ">=22" },
+  "exports": {
+    ".": { "types": "./dist/index.d.ts", "import": "./dist/index.js" },
+    "./mdns": { "types": "./dist/mdns.d.ts", "import": "./dist/mdns.js" },
+    "./spec/columns": { "import": "./dist/spec/columns.js" },
+    "./styles.css": "./dist/styles.css",
+    "./package.json": "./package.json"
+  },
+  "peerDependencies": { "zod": ">=4.1", "bonjour-service": ">=1.4" },
+  "peerDependenciesMeta": { "bonjour-service": { "optional": true } }
+}
