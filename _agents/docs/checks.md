@@ -3,7 +3,7 @@
 `agent-docs check` holds a package to ten rules and prints one line per broken one, saying what to change. A private workspace root (`private: true` with `workspaces`) is held to the repo-level rules only: links, CLAUDE.md and `.agents/`.
 
 1. **Page size.** Each page in the docs folder is at most 25 KB. Skills servers and file tools truncate larger reads.
-2. **Contents list.** A page over 100 lines lists every `##` heading as a `(#anchor)` link above its first `##`.
+2. **Contents list.** A page over 100 lines lists every `##` heading as a `(#anchor)` link above its first `##`. The list may have a heading of its own (`## Contents`, `## Table of contents` or `## On this page`).
 3. **Links.** Every relative link in the pages, `llms.txt` and `AGENTS.md` stays inside the repo, names a file that exists and, with `#anchor`, a heading in it. Anchors follow GitHub: lower case, punctuation dropped but `_` and `-` kept, spaces to hyphens, a repeated heading gets `-1`. `README.md` has no relative links except `#anchor`s, because npm and haxelib render it away from the repo. Links in code spans and fences are ignored.
 4. **README.** `README.md` exists and contains `<!-- AI agents:`, the hidden pointer to the agent docs.
 5. **CLAUDE.md.** If present, it is a symlink to `AGENTS.md` or contains `@AGENTS.md`. A file that only links to AGENTS.md hides it.
