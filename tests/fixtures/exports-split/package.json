@@ -1,0 +1,1 @@
+{ "name": "@demo/split", "description": "A split package.", "exports": { ".": "./dist/index.js" } }

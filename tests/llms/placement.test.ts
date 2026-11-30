@@ -51,6 +51,16 @@ describe('an export index too large for llms.txt', () => {
     expect(plan.files[0].content).toContain('[Exports: @demo/multi (part 1 of 3)](_agents/docs/exports/01-index-1.md)');
   });
 
+  it('says in llms.txt which source each part covers', () => {
+    const root = copyFixture('exports-split');
+    const plan = planLlms({ root, limits: { llmsLimitKb: 0.78, pageLimitKb: 0.5 } });
+    const links = plan.files[0].content.split('\n').filter((line) => line.includes('exports/01-index-'));
+    expect(links).toEqual([
+      '- [Exports: @demo/split (part 1 of 2)](_agents/docs/exports/01-index-1.md): A package in two folders. This part: `src/alpha`.',
+      '- [Exports: @demo/split (part 2 of 2)](_agents/docs/exports/01-index-2.md): A package in two folders. This part: `src/beta`, `src/gamma.ts`.',
+    ]);
+  });
+
   it('deletes the generated pages once the index fits inline again, and --check reports them until then', () => {
     const root = copyFixture('exports-multi');
     writeLlms(root, planLlms({ root, limits: { llmsLimitKb: 1 } }));
