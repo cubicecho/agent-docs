@@ -25,6 +25,8 @@ export interface LayoutSettings {
   exportsFolder: string;
   /** Build output that `exports` targets point into. */
   outDir: string;
+  /** Folders a dual build puts under `outDir`, one per module format, which `src/` does not have. */
+  formatFolders: readonly string[];
   /** Source folder an `exports` target maps back to. */
   sourceDir: string;
 }
@@ -35,5 +37,6 @@ export const LAYOUT_DEFAULTS: Readonly<LayoutSettings> = Object.freeze({
   topLevelSection: 'Docs',
   exportsFolder: 'exports',
   outDir: 'dist',
+  formatFolders: Object.freeze(['esm', 'cjs']),
   sourceDir: 'src',
 });

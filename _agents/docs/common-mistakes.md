@@ -35,7 +35,7 @@ export async function fetchJson(url: string): Promise<unknown> { ... }
 
 ## An exports entry with no matching source
 
-`exports["./x"]` pointing at `./dist/x.js` needs `src/x.ts`. For a package whose build doesn't mirror `src/`, set `"exports": false` in `_agents/llms.json`.
+`exports["./x"]` pointing at `./dist/x.js` needs `src/x.ts`. A `dist/esm/` or `dist/cjs/` folder is left out when `src/` has none. For a package whose build doesn't mirror `src/`, set `"exports": false` in `_agents/llms.json`.
 
 ## Leaving the docs out of the package
 
