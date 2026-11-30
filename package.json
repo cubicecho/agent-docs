@@ -1,6 +1,6 @@
 {
   "name": "@cubicecho/agent-docs",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "description": "Generates and checks the agent docs a package ships: llms.txt from _agents/docs/ pages and each package export's doc comments, and the checks that keep README, AGENTS.md and the package contents to the standard.",
   "keywords": [
     "llms.txt",
