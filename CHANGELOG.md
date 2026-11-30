@@ -1,3 +1,11 @@
+## [0.2.2](https://github.com/cubicecho/agent-docs/compare/v0.2.1...v0.2.2) (2026-11-30)
+
+
+### Bug Fixes
+
+* accept a contents list under a heading of its own ([f5af2c2](https://github.com/cubicecho/agent-docs/commit/f5af2c24fd0af9b824c1705b708478355df7c3fc))
+* trace a dist/esm or dist/cjs build back to src ([9114446](https://github.com/cubicecho/agent-docs/commit/91144464260ea301a1529a3c056b98ca10a420c9))
+
 ## [0.2.1](https://github.com/cubicecho/agent-docs/compare/v0.2.0...v0.2.1) (2026-11-30)
 
 
