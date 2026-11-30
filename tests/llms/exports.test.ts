@@ -155,3 +155,34 @@ describe('a name imported from another package and then exported', () => {
     expect(plan.undocumented.filter((name) => name.includes('/mdns'))).toEqual([]);
   });
 });
+
+describe('a build with a folder per module format', () => {
+  it('maps dist/esm and dist/cjs back to src', () => {
+    const root = copyFixture('exports-multi');
+    writeFileSync(
+      join(root, 'package.json'),
+      JSON.stringify({
+        name: '@demo/multi',
+        description: 'A dual build.',
+        exports: {
+          '.': { import: { types: './dist/esm/index.d.ts' }, require: { types: './dist/cjs/index.d.ts' } },
+          './mdns': { require: './dist/cjs/mdns.js' },
+        },
+      }),
+    );
+    const llms = planLlms({ root }).files[0].content;
+    expect(llms).toContain('## Exports: @demo/multi\n');
+    expect(llms).toContain('## Exports: @demo/multi/mdns\n');
+  });
+
+  it('prefers a source folder of that name', () => {
+    const root = copyFixture('exports-multi');
+    mkdirSync(join(root, 'src/esm'));
+    writeFileSync(join(root, 'src/esm/index.ts'), '/** Only in src/esm. */\nexport const inEsm = 1;\n');
+    writeFileSync(
+      join(root, 'package.json'),
+      JSON.stringify({ name: '@demo/multi', description: 'D.', exports: { '.': './dist/esm/index.js' } }),
+    );
+    expect(planLlms({ root }).files[0].content).toContain('- `inEsm`: Only in src/esm.');
+  });
+});

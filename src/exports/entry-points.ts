@@ -21,7 +21,7 @@ export interface EntryPointScan {
   problems: string[];
 }
 
-const { outDir, sourceDir } = LAYOUT_DEFAULTS;
+const { formatFolders, outDir, sourceDir } = LAYOUT_DEFAULTS;
 /** Conditions read for an entry's file, most telling first. */
 const TARGET_CONDITIONS = ['types', 'import', 'default', 'node', 'require'];
 const BUILT_EXTENSION = /\.(d\.ts|d\.mts|js|mjs)$/;
@@ -37,7 +37,8 @@ const SOURCE_EXTENSIONS = ['.ts', '.mts', '.tsx'];
  * @returns The entries, and a problem for each that points into the build at a file `src/` lacks.
  *
  * @remarks
- * A `types` or `import` target in `dist/` maps to the same path in `src/` with a `.ts` extension. Without
+ * A `types` or `import` target in `dist/` maps to the same path in `src/` with a `.ts` extension, less an `esm/` or
+ * `cjs/` folder that `src/` does not have. Without
  * `exports`, `src/index.ts` is the one entry when it exists. Wildcard subpaths and non-code targets (JSON, CSS)
  * are left out, since they name no module to read.
  */
@@ -140,7 +141,11 @@ function expectedSource(target: string): string {
  */
 function sourceFor(root: string, target: string): string | undefined {
   const expected = expectedSource(target);
-  const stem = expected.replace(SOURCE_EXTENSION, '');
-  const candidates = [expected, ...SOURCE_EXTENSIONS.map((extension) => `${stem}${extension}`)];
+  const formatPrefix = formatFolders.map((folder) => `${sourceDir}/${folder}/`).find((p) => expected.startsWith(p));
+  const unprefixed = formatPrefix === undefined ? [] : [`${sourceDir}/${expected.slice(formatPrefix.length)}`];
+  const candidates = [expected, ...unprefixed].flatMap((path) => {
+    const stem = path.replace(SOURCE_EXTENSION, '');
+    return [path, ...SOURCE_EXTENSIONS.map((extension) => `${stem}${extension}`)];
+  });
   return candidates.find((candidate) => existsSync(join(root, candidate)));
 }

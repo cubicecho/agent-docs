@@ -28,6 +28,11 @@ export interface CheckResult {
 
 const URL_SCHEME = /^[a-z][a-z0-9+.-]*:/i;
 const LICENSE_FILE = /^(LICEN[CS]E|COPYING)(\.|$)/i;
+/** The heading level of a page's sections. */
+const SECTION_LEVEL = 2;
+const SECTION_START = /^## /m;
+/** The anchors of headings a contents list goes by. */
+const CONTENTS_ANCHORS = ['contents', 'table-of-contents', 'on-this-page'];
 const HAXELIB_PLUGIN = 'semantic-release-haxelib';
 /** Files whose relative links are checked, beside the pages. */
 const LINKED_FILES = [LLMS_FILE, 'README.md', 'AGENTS.md'];
@@ -125,10 +130,10 @@ function pageProblems(root: string, pages: readonly string[], limits: LimitSetti
     }
     const lineCount = text.split('\n').length;
     if (lineCount > contentsAfterLines) {
-      const top = text.slice(0, Math.max(0, text.search(/^## /m)));
-      const missing = headings(text).filter((h) => h.level === 2 && top.includes(`(#${h.anchor})`) === false);
+      const { top, sections } = contentsOf(text);
+      const missing = sections.filter((anchor) => top.includes(`(#${anchor})`) === false);
       if (missing.length > 0) {
-        const anchors = missing.map((h) => `#${h.anchor}`).join(', ');
+        const anchors = missing.map((anchor) => `#${anchor}`).join(', ');
         found.push(
           `${shown(root, page)} is ${lineCount} lines; its contents list lacks ${anchors}: list each "##" heading above the first one.`,
         );
@@ -136,6 +141,27 @@ function pageProblems(root: string, pages: readonly string[], limits: LimitSetti
     }
     return found;
   });
+}
+
+/**
+ * Where a page's contents list is, and what it has to list.
+ *
+ * @param text - The page.
+ * @returns The text above the first section, and each section's anchor. A contents list's own heading, when it comes
+ * first, is not a section.
+ */
+function contentsOf(text: string): { top: string; sections: string[] } {
+  const sections = headings(text)
+    .filter((heading) => heading.level === SECTION_LEVEL)
+    .map((heading) => heading.anchor);
+  const firstSection = text.search(SECTION_START);
+  const hasOwnHeading = sections.length > 0 && CONTENTS_ANCHORS.includes(sections[0]);
+  if (hasOwnHeading === false) {
+    return { top: text.slice(0, Math.max(0, firstSection)), sections };
+  }
+  const afterHeading = firstSection + 1;
+  const next = text.slice(afterHeading).search(SECTION_START);
+  return { top: next === -1 ? text : text.slice(0, afterHeading + next), sections: sections.slice(1) };
 }
 
 /**

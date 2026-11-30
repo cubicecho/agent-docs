@@ -78,6 +78,30 @@ describe('rule 2: contents list on a long page', () => {
   });
 });
 
+describe('rule 2: a contents list under its own heading', () => {
+  const page = (heading: string, list: string): string =>
+    `# Long\n\nA long page.\n\n## ${heading}\n\n${list}\n## First part\n\n${'line\n'.repeat(LIMIT_DEFAULTS.contentsAfterLines)}\n## Second part\n\nEnd.\n`;
+  const full = '- [First](#first-part)\n- [Second](#second-part)\n';
+
+  it.each(['Contents', 'Table of contents', 'On this page'])('accepts "## %s"', (heading) => {
+    expect(problemsAfter((root) => writeFileSync(join(root, '_agents/docs/long.md'), page(heading, full)))).toEqual([]);
+  });
+
+  it('still fails a list that lacks a heading', () => {
+    const text = page('Contents', '- [First](#first-part)\n');
+    const problems = problemsAfter((root) => writeFileSync(join(root, '_agents/docs/long.md'), text));
+    expect(problems).toHaveLength(1);
+    expect(problems[0]).toContain('its contents list lacks #second-part:');
+  });
+
+  it('does not take the first heading of a page for one', () => {
+    const problems = problemsAfter((root) =>
+      writeFileSync(join(root, '_agents/docs/long.md'), page('Overview', `${full}- [Overview](#overview)\n`)),
+    );
+    expect(problems[0]).toContain('its contents list lacks #overview, #first-part, #second-part:');
+  });
+});
+
 describe('rule 3: links', () => {
   it('fails a link to a missing file', () => {
     expect(problemsAfter((root) => writeFileSync(join(root, '_agents/docs/a.md'), '# A\n\nSee [b](b.md).\n'))).toEqual([
