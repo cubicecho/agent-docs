@@ -1,3 +1,4 @@
+import { spawnSync } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { LLMS_FILE, PACKAGE_NAME } from '../consts.ts';
@@ -83,13 +84,45 @@ export function releaseGeneratesLlms(plugins: readonly unknown[], beforeIndex: n
   });
 }
 
+/** What `git check-ignore` exits with: the path is ignored, or it is not. Anything else is not a git repo. */
+const CheckIgnoreStatus = { Ignored: 0, NotIgnored: 1 } as const;
+
 /**
- * Whether the repo's root `.gitignore` ignores llms.txt.
+ * Runs git for its exit status.
+ *
+ * @param root - Where to run it.
+ * @param args - The command line.
+ * @returns The exit status; null when git can't be run.
+ */
+function gitStatus(root: string, args: readonly string[]): number | null {
+  return spawnSync('git', args, { cwd: root, stdio: 'ignore' }).status;
+}
+
+/**
+ * Whether git tracks llms.txt.
  *
  * @param root - Package root.
- * @returns True for a `llms.txt` or `/llms.txt` line.
+ * @returns True when it is in the index; false outside a git repo.
+ */
+export function tracksLlms(root: string): boolean {
+  return gitStatus(root, ['ls-files', '--error-unmatch', LLMS_FILE]) === 0;
+}
+
+/**
+ * Whether git ignores llms.txt, through any `.gitignore` above it.
+ *
+ * @param root - Package root.
+ * @returns True for an ignore rule that covers it. Outside a git repo, whether the root `.gitignore` names it.
  */
 export function ignoresLlms(root: string): boolean {
+  // `--no-index`, so a tracked file still counts as ignored: that it is tracked is reported on its own.
+  const status = gitStatus(root, ['check-ignore', '--quiet', '--no-index', LLMS_FILE]);
+  if (status === CheckIgnoreStatus.Ignored) {
+    return true;
+  }
+  if (status === CheckIgnoreStatus.NotIgnored) {
+    return false;
+  }
   const path = join(root, '.gitignore');
   if (existsSync(path) === false) {
     return false;

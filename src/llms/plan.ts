@@ -7,7 +7,7 @@ import { compareWalkOrder, hasTypeScript, markdownFiles } from '../core/files.ts
 import { type PackageManifest, readPackageManifest } from '../core/package-manifest.ts';
 import { LAYOUT_DEFAULTS, LIMIT_DEFAULTS, type LimitSettings } from '../defaults.ts';
 import { findEntryPoints } from '../exports/entry-points.ts';
-import { buildExportIndex, type EntryIndex } from '../exports/export-index.ts';
+import { buildExportIndex, type EntryIndex, type IndexedExport } from '../exports/export-index.ts';
 import { describePage } from '../markdown/page.ts';
 import { packageIdentity } from './identity.ts';
 
@@ -316,15 +316,39 @@ function entryTitle(entry: EntryIndex): string {
  * @returns The lines.
  */
 function exportLines(entry: EntryIndex): string[] {
-  const own = entry.exports.map((item) => {
-    const label = item.isType ? `\`${item.name}\` (type)` : `\`${item.name}\``;
-    return item.summary ? `- ${label}: ${item.summary}` : `- ${label}`;
-  });
+  const own = entry.exports.map(exportLine);
   const foreign = entry.foreign.map((item) => {
     const names = item.names.includes('*') ? 'everything it exports' : item.names.map((n) => `\`${n}\``).join(', ');
     return `- Re-exported unchanged from \`${item.specifier}\`, which documents them: ${names}.`;
   });
   return [...own, ...foreign];
+}
+
+/**
+ * The list line of one export.
+ *
+ * @param item - The export.
+ * @returns Its name, and its summary when it has one.
+ */
+function exportLine(item: IndexedExport): string {
+  const label = item.isType ? `\`${item.name}\` (type)` : `\`${item.name}\``;
+  return item.summary ? `- ${label}: ${item.summary}` : `- ${label}`;
+}
+
+/**
+ * What tells one part of a split entry from another: the folders its exports are declared in.
+ *
+ * @param sources - The files the part's exports are declared in.
+ * @returns A sentence naming each folder of `src/` once, or each file that sits directly in it; empty for none.
+ */
+function partNote(sources: readonly string[]): string {
+  const places = sources.map((source) => {
+    const segments = source.split('/');
+    const isInFolder = segments.length > 2;
+    return isInFolder ? segments.slice(0, 2).join('/') : source;
+  });
+  const unique = [...new Set(places)].map((place) => `\`${place}\``);
+  return unique.length > 0 ? `This part: ${unique.join(', ')}.` : '';
 }
 
 /**
@@ -350,32 +374,41 @@ function entryFileStem(entry: EntryIndex): string {
 function entryPages(entry: EntryIndex, generatedDir: string, position: number, limitBytes: number): Page[] {
   const stem = `${generatedDir}/${String(position).padStart(2, '0')}-${entryFileStem(entry)}`;
   const summary = entry.summary || `What \`${entry.importPath}\` exports, with the first sentence of each doc comment.`;
-  const page = (title: string, lines: readonly string[]): string =>
+  const lines = exportLines(entry);
+  const page = (title: string, pageLines: readonly string[], note = ''): string =>
     [
       `${GENERATED_MARKER} from ${entry.source}; edit its doc comments, not this page. -->`,
       `# ${title}`,
       '',
-      summary,
+      note ? `${summary} ${note}` : summary,
       '',
-      ...lines,
+      ...pageLines,
       '',
     ].join('\n');
-  const parts: string[][] = [[]];
-  for (const line of exportLines(entry)) {
-    const current = parts[parts.length - 1];
-    const wouldOverflow =
-      Buffer.byteLength(page(`${entryTitle(entry)}${PART_SUFFIX_ROOM}`, [...current, line])) > limitBytes;
-    if (wouldOverflow && current.length > 0) {
-      parts.push([line]);
-    } else {
-      current.push(line);
+  const whole = page(entryTitle(entry), lines);
+  if (Buffer.byteLength(whole) <= limitBytes) {
+    return [{ path: `${stem}.md`, text: whole }];
+  }
+  // The lines past the exports are re-exports from other packages, which have no source here.
+  const noteFor = (from: number, to: number): string => partNote(entry.exports.slice(from, to).map((e) => e.source));
+  const starts = [0];
+  for (let index = 1; index < lines.length; index += 1) {
+    const start = starts[starts.length - 1];
+    const candidate = page(
+      `${entryTitle(entry)}${PART_SUFFIX_ROOM}`,
+      lines.slice(start, index + 1),
+      noteFor(start, index + 1),
+    );
+    if (Buffer.byteLength(candidate) > limitBytes) {
+      starts.push(index);
     }
   }
-  if (parts.length === 1) {
-    return [{ path: `${stem}.md`, text: page(entryTitle(entry), parts[0]) }];
+  if (starts.length === 1) {
+    return [{ path: `${stem}.md`, text: whole }];
   }
-  return parts.map((lines, index) => ({
-    path: `${stem}-${index + 1}.md`,
-    text: page(`${entryTitle(entry)} (part ${index + 1} of ${parts.length})`, lines),
-  }));
+  return starts.map((start, index) => {
+    const end = starts[index + 1] ?? lines.length;
+    const title = `${entryTitle(entry)} (part ${index + 1} of ${starts.length})`;
+    return { path: `${stem}-${index + 1}.md`, text: page(title, lines.slice(start, end), noteFor(start, end)) };
+  });
 }

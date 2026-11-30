@@ -13,6 +13,8 @@ export interface IndexedExport {
   isType: boolean;
   /** The first sentence of its doc comment; empty when it has none. */
   summary: string;
+  /** The file that declares it, relative to the package root. */
+  source: string;
 }
 
 /** Names an entry re-exports from another package, which that package documents. */
@@ -41,6 +43,14 @@ export interface EntryIndex {
 interface Described {
   isType: boolean;
   summary: string;
+  /** The file that declares it, relative to the package root. */
+  source: string;
+}
+
+/** A name traced out of this package, which documents it elsewhere. */
+interface Foreign {
+  /** The package specifier. */
+  specifier: string;
 }
 
 const SOURCE_CANDIDATES = ['', '.ts', '.tsx', '.mts', '/index.ts'];
@@ -191,7 +201,7 @@ class ModuleReader {
     for (const item of items) {
       if ('declaration' in item) {
         const { name, isType, summary } = item.declaration;
-        exports.push({ name, isType, summary });
+        exports.push({ name, isType, summary, source: file });
         continue;
       }
       const { form, names, specifier } = item.statement;
@@ -214,13 +224,22 @@ class ModuleReader {
       }
       if (form === ExportForm.Namespace) {
         const summary = plainText(this.read(target)?.moduleDoc[0] ?? '');
-        exports.push(...names.map((n) => ({ name: n.exported, isType: n.isType, summary })));
+        exports.push(...names.map((n) => ({ name: n.exported, isType: n.isType, summary, source: target })));
         continue;
       }
       for (const name of names) {
         const described = this.describe(target, name.local, hops + 1);
+        if (described !== undefined && 'specifier' in described) {
+          addForeign(described.specifier, [name.exported]);
+          continue;
+        }
         const isType = name.isType || (described?.isType ?? false);
-        exports.push({ name: name.exported, isType, summary: described?.summary ?? '' });
+        exports.push({
+          name: name.exported,
+          isType,
+          summary: described?.summary ?? '',
+          source: described?.source ?? target,
+        });
       }
     }
     return { exports, foreign };
@@ -232,9 +251,9 @@ class ModuleReader {
    * @param file - The module the name is looked up in.
    * @param name - The name inside that module.
    * @param hops - Re-export hops taken so far.
-   * @returns Whether it is a type and its summary; undefined when it leaves the package or can't be found.
+   * @returns Whether it is a type and its summary, the package it comes from instead, or undefined when it can't be found.
    */
-  describe(file: string, name: string, hops: number): Described | undefined {
+  describe(file: string, name: string, hops: number): Described | Foreign | undefined {
     const module = this.read(file);
     if (module === undefined || hops > MAX_HOPS) {
       return undefined;
@@ -242,7 +261,7 @@ class ModuleReader {
     const declared = module.declarations.filter((d) => d.name === name);
     if (declared.length > 0) {
       const summary = declared.find((d) => d.summary !== '')?.summary ?? '';
-      return { isType: declared.every((d) => d.isType), summary };
+      return { isType: declared.every((d) => d.isType), summary, source: file };
     }
     const imported = module.imports.get(name);
     if (imported !== undefined) {
@@ -266,17 +285,17 @@ class ModuleReader {
   }
 
   /**
-   * Describes a name in the module a specifier names, when it is in this package.
+   * Describes a name in the module a specifier names.
    *
    * @param from - The file the specifier is written in.
    * @param specifier - The specifier.
    * @param name - The name inside the target module.
    * @param hops - Re-export hops taken so far.
-   * @returns What {@link ModuleReader.describe} finds there; undefined for another package.
+   * @returns What {@link ModuleReader.describe} finds there, or the package when it is another one.
    */
-  #follow(from: string, specifier: string, name: string, hops: number): Described | undefined {
+  #follow(from: string, specifier: string, name: string, hops: number): Described | Foreign | undefined {
     if (specifier.startsWith('.') === false) {
-      return undefined;
+      return { specifier };
     }
     const target = this.resolve(from, specifier);
     return target === undefined ? undefined : this.describe(target, name, hops + 1);

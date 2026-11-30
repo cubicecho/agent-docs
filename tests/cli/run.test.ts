@@ -60,7 +60,7 @@ describe('agent-docs llms', () => {
 
 describe('agent-docs check', () => {
   it('passes a package that meets the standard', () => {
-    expect(run(['check'], fixture('check-valid'))).toEqual({
+    expect(run(['check'], copyFixture('check-valid'))).toEqual({
       code: ExitCode.Ok,
       out: ['agent-docs: 1 pages, each within 25 KB; every link resolves.'],
       err: [],

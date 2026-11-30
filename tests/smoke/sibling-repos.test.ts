@@ -15,9 +15,12 @@ const MCP_DISCOVERY = `${AI_TOOLS}mcp-discovery`;
  * @returns The llms.txt it would get.
  */
 function readOnlyLlms(root: string): string {
-  const before = readFileSync(`${root}/llms.txt`, 'utf8');
+  const path = `${root}/llms.txt`;
+  // Gitignored in the siblings, so it may not be there.
+  const read = (): string | null => (existsSync(path) ? readFileSync(path, 'utf8') : null);
+  const before = read();
   const llms = planLlms({ root }).files[0].content;
-  expect(readFileSync(`${root}/llms.txt`, 'utf8')).toBe(before);
+  expect(read()).toBe(before);
   return llms;
 }
 

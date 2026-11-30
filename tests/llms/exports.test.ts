@@ -121,3 +121,37 @@ describe('export index', () => {
     ]);
   });
 });
+
+describe('a name imported from another package and then exported', () => {
+  it('is listed as re-exported, through a local module too, and not as undocumented', () => {
+    const root = copyFixture('exports-multi');
+    writeFileSync(
+      join(root, 'src/mdns.ts'),
+      [
+        "import type { Level, Other as Renamed } from '@demo/sdk';",
+        "import { viaLocal } from './via-local.ts';",
+        '',
+        '/** Advertises. */',
+        'export function advertise(): void {}',
+        '',
+        'export type { Level, Renamed };',
+        'export { viaLocal };',
+        "export { direct } from './via-local.ts';",
+        '',
+      ].join('\n'),
+    );
+    writeFileSync(
+      join(root, 'src/via-local.ts'),
+      "import { viaLocal } from '@demo/sdk';\n\nexport { viaLocal };\nexport { direct } from '@demo/other';\n",
+    );
+    const plan = planLlms({ root });
+    const section = plan.files[0].content.split('## Exports: @demo/multi/mdns')[1]?.split('\n## ')[0] ?? '';
+    expect(section).toContain(
+      '- Re-exported unchanged from `@demo/sdk`, which documents them: `Level`, `Renamed`, `viaLocal`.',
+    );
+    expect(section).toContain('- Re-exported unchanged from `@demo/other`, which documents them: `direct`.');
+    expect(section).toContain('- `advertise`: Advertises.');
+    expect(section.match(/`Level`/g)).toHaveLength(1);
+    expect(plan.undocumented.filter((name) => name.includes('/mdns'))).toEqual([]);
+  });
+});
