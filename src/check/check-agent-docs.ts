@@ -15,6 +15,7 @@ import {
   npmGeneratesLlms,
   PREPACK_SUGGESTION,
   releaseGeneratesLlms,
+  tracksLlms,
 } from './generation.ts';
 
 /** What {@link checkAgentDocs} found. */
@@ -362,9 +363,14 @@ function generationProblems(root: string): string[] {
       `${release.releaseFile} writes no ${LLMS_FILE} before ${HAXELIB_PLUGIN} zips: add ${EXEC_SUGGESTION} before it, and "${EXEC_PLUGIN}" to devDependencies.`,
     );
   }
-  if ((isNpm || isHaxelib) && ignoresLlms(root) === false) {
+  const isPacked = isNpm || isHaxelib;
+  if (isPacked && ignoresLlms(root) === false) {
     found.push(
       `${LLMS_FILE} is generated when the package is packed, so git shouldn't track it: add it to .gitignore and run "git rm --cached ${LLMS_FILE}".`,
+    );
+  } else if (isPacked && tracksLlms(root)) {
+    found.push(
+      `${LLMS_FILE} is generated when the package is packed, but git still tracks it: run "git rm --cached ${LLMS_FILE}".`,
     );
   }
   return found;

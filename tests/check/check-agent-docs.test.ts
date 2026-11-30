@@ -1,4 +1,6 @@
-import { mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { execFileSync } from 'node:child_process';
+import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { checkAgentDocs, LIMIT_DEFAULTS } from '../../src/index.ts';
@@ -17,6 +19,16 @@ function problemsAfter(change: (root: string) => void): string[] {
 }
 
 /**
+ * Runs git in a fixture copy.
+ *
+ * @param cwd - Where to run it.
+ * @param args - The command line.
+ */
+function git(cwd: string, ...args: string[]): void {
+  execFileSync('git', args, { cwd, stdio: 'ignore' });
+}
+
+/**
  * Rewrites a JSON file in a fixture copy.
  *
  * @param path - Absolute path of the file.
@@ -28,14 +40,14 @@ function editJson(path: string, edit: (value: Record<string, unknown>) => Record
 
 describe('a package that meets the standard', () => {
   it('passes, counting its pages', () => {
-    expect(checkAgentDocs(fixture('check-valid'))).toEqual({ problems: [], pageCount: 1 });
+    expect(checkAgentDocs(copyFixture('check-valid'))).toEqual({ problems: [], pageCount: 1 });
   });
 
   it('resolves anchors with underscores, repeated headings, code spans and fences as GitHub does', () => {
     const agents = readFileSync(join(fixture('check-valid'), 'AGENTS.md'), 'utf8');
     expect(agents).toContain('#snake_case-names');
     expect(agents).toContain('#usage-1');
-    expect(checkAgentDocs(fixture('check-valid')).problems).toEqual([]);
+    expect(checkAgentDocs(copyFixture('check-valid')).problems).toEqual([]);
   });
 });
 
@@ -226,7 +238,7 @@ describe('rule 9: haxelib', () => {
   };
 
   it('passes when additionalFiles lists llms.txt and every page', () => {
-    expect(checkAgentDocs(fixture('haxelib')).problems).toEqual([]);
+    expect(checkAgentDocs(copyFixture('haxelib')).problems).toEqual([]);
   });
 
   it('fails a page missing from additionalFiles', () => {
@@ -296,6 +308,28 @@ describe('rule 10: llms.txt generated on pack, not committed', () => {
     expect(problemsAfter((root) => writeFileSync(join(root, '.gitignore'), 'dist\n'))).toEqual([
       'llms.txt is generated when the package is packed, so git shouldn\'t track it: add it to .gitignore and run "git rm --cached llms.txt".',
     ]);
+  });
+
+  it('fails an llms.txt that is ignored but still tracked', () => {
+    const root = copyFixture('check-valid');
+    git(root, 'init', '-q');
+    git(root, 'add', '--force', 'llms.txt');
+    expect(checkAgentDocs(root).problems).toEqual([
+      'llms.txt is generated when the package is packed, but git still tracks it: run "git rm --cached llms.txt".',
+    ]);
+    git(root, 'rm', '-q', '--cached', 'llms.txt');
+    expect(checkAgentDocs(root).problems).toEqual([]);
+  });
+
+  it('accepts an ignore rule in the .gitignore of a monorepo root', () => {
+    const repo = mkdtempSync(join(tmpdir(), 'agent-docs-'));
+    git(repo, 'init', '-q');
+    const root = join(repo, 'packages', 'valid');
+    cpSync(fixture('check-valid'), root, { recursive: true, verbatimSymlinks: true });
+    rmSync(join(root, '.gitignore'));
+    expect(checkAgentDocs(root).problems).toHaveLength(1);
+    writeFileSync(join(repo, '.gitignore'), 'packages/*/llms.txt\n');
+    expect(checkAgentDocs(root).problems).toEqual([]);
   });
 
   it('leaves a private package alone', () => {
