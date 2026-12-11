@@ -1,0 +1,3 @@
+{
+  "extra": "## Skill\n\n- [agent-docs](skill/SKILL.md): the skill that applies this tool: where agent docs live, what ships, the CI checks, auditing a repo, and shipping a skill of your own. Copy the folder whole."
+}
