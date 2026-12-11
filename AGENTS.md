@@ -33,7 +33,7 @@ skill, the code rules in `coding-standards`, and the docs standard this package 
 
 `defaults.ts` holds the tunables (the 25 KB and 100-line limits, folder names), `consts.ts` the facts.
 
-`tests/smoke` reads the sibling repos `ai_tools/discovery-core` and `ai_tools/mcp-discovery` when they exist,
+`tests/smoke` reads the sibling repos `libs/discovery-core` and `libs/mcp-discovery` when they exist,
 read-only, and is skipped elsewhere.
 
 ## Always
