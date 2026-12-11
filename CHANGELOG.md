@@ -1,3 +1,22 @@
+# [0.3.0](https://github.com/cubicecho/agent-docs/compare/v0.2.2...v0.3.0) (2026-12-11)
+
+
+### Bug Fixes
+
+* **check:** read markdown fences, headings and links as CommonMark does ([76150a1](https://github.com/cubicecho/agent-docs/commit/76150a1e27aa7eecf213dde182ef41d2e8e2287f))
+
+
+### Features
+
+* **cli:** parse llms options with util.parseArgs ([f89c173](https://github.com/cubicecho/agent-docs/commit/f89c173b9f566804035ce7d9c2dede232ab53789))
+* read TypeScript with oxc-parser ([31537c1](https://github.com/cubicecho/agent-docs/commit/31537c19c71c0e2551dfd412c743679e8c837183))
+
+
+### BREAKING CHANGES
+
+* Node 22.12 or later is required, as oxc-parser needs it,
+and the package now has one runtime dependency.
+
 ## [0.2.2](https://github.com/cubicecho/agent-docs/compare/v0.2.1...v0.2.2) (2026-11-30)
 
 
