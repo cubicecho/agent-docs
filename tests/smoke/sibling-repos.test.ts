@@ -34,12 +34,10 @@ describe.skipIf(existsSync(DISCOVERY_CORE) === false)('discovery-core, read-only
 });
 
 describe.skipIf(existsSync(MCP_DISCOVERY) === false)('mcp-discovery, read-only', () => {
-  it('indexes ./mdns and no longer cuts discoverCatalog at "(e.g."', () => {
+  it('indexes ./mdns and names what it re-exports from discovery-core', () => {
     const llms = readOnlyLlms(MCP_DISCOVERY);
     expect(llms).toContain('## Exports: @cubicecho/mcp-discovery/mdns\n');
-    expect(llms).toContain(
-      "- `discoverCatalog`: Discovers the MCP servers an AI Catalog lists, wherever the catalog is served (e.g. an mDNS host's `catalogUrl`).\n",
-    );
-    expect(llms).toContain('- Re-exported unchanged from `@cubicecho/discovery-core`, which documents them: ');
+    expect(llms).toContain('- `discoverServer`: ');
+    expect(llms).toContain('- Re-exported unchanged from `@cubicecho/discovery-core/mdns`, which documents them: ');
   });
 });
