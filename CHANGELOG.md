@@ -1,3 +1,10 @@
+# [0.4.0](https://github.com/cubicecho/agent-docs/compare/v0.3.0...v0.4.0) (2026-12-11)
+
+
+### Features
+
+* fail docs that use a word the domain model retired ([a6528f9](https://github.com/cubicecho/agent-docs/commit/a6528f9c24839f8d1534ce0e3a24fe3ee8f06d67))
+
 # [0.3.0](https://github.com/cubicecho/agent-docs/compare/v0.2.2...v0.3.0) (2026-12-11)
 
 
