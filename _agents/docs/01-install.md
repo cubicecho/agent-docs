@@ -17,7 +17,7 @@ npm i -D @cubicecho/agent-docs
 }
 ```
 
-Both commands work on the current folder, so run them from the package root. Node 22 or later; no other runtime dependencies.
+Both commands work on the current folder, so run them from the package root. Node 22.12 or later; the one runtime dependency is `oxc-parser`, which reads TypeScript.
 
 ## What it needs
 

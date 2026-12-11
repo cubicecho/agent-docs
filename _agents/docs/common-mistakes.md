@@ -31,7 +31,7 @@ export async function fetchJson(url: string): Promise<unknown> { ... }
 
 ## An export form the index can't read
 
-`export = x` and other forms outside declarations, `export { … }` lists and `export *` stop `llms` with the file and line. Write a declaration or an `export { … } from` list.
+`export = x`, `export as namespace X` and `export import X = …` name nothing the index can list, so they stop `llms` with the file and line. Write a declaration or an `export { … } from` list.
 
 ## An exports entry with no matching source
 

@@ -3,10 +3,10 @@ import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { planLlms } from '../../src/index.ts';
 
-/** The cubicecho checkout this repo sits in; the siblings exist only on a developer's machine. */
-const AI_TOOLS = fileURLToPath(new URL('../../../../ai_tools/', import.meta.url));
-const DISCOVERY_CORE = `${AI_TOOLS}discovery-core`;
-const MCP_DISCOVERY = `${AI_TOOLS}mcp-discovery`;
+/** The `libs/` folder this repo sits in; the siblings exist only on a developer's machine. */
+const LIBS = fileURLToPath(new URL('../../../', import.meta.url));
+const DISCOVERY_CORE = `${LIBS}discovery-core`;
+const MCP_DISCOVERY = `${LIBS}mcp-discovery`;
 
 /**
  * Plans llms.txt for a sibling repo and checks that doing so changed nothing there.

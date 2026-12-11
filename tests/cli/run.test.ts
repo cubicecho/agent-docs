@@ -55,6 +55,16 @@ describe('agent-docs llms', () => {
     expect(run(['llms', '--chek'], copyFixture('pages')).err).toEqual([
       'agent-docs llms: unknown option "--chek": see "agent-docs help".',
     ]);
+    expect(run(['llms', '--check=yes', 'extra'], copyFixture('pages')).err).toEqual([
+      'agent-docs llms: unknown option "extra": see "agent-docs help".',
+      'agent-docs llms: --check takes no value.',
+    ]);
+  });
+
+  it('takes --base-url=<url> as well as --base-url <url>', () => {
+    const { code, out } = run(['llms', '--stdout', '--base-url=https://example.com/docs/'], copyFixture('pages'));
+    expect(code).toBe(ExitCode.Ok);
+    expect(out.join('\n')).toContain('Base URL: https://example.com/docs/');
   });
 });
 

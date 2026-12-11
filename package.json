@@ -14,7 +14,7 @@
   "author": "Benjamin Van Treese <vantreeseba@gmail.com>",
   "type": "module",
   "engines": {
-    "node": ">=22"
+    "node": ">=22.12"
   },
   "repository": {
     "type": "git",
@@ -59,8 +59,12 @@
     "@semantic-release/git": "^11.0.1",
     "@types/node": "^26.6.11",
     "@vitest/coverage-v8": "^4.1.12",
+    "github-slugger": "2.0.0",
     "semantic-release": "^25.0.9",
     "typescript": "^7.0.2",
     "vitest": "^4.1.12"
+  },
+  "dependencies": {
+    "oxc-parser": "0.162.0"
   }
 }

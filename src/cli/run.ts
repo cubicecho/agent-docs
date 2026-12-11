@@ -1,3 +1,4 @@
+import { parseArgs } from 'node:util';
 import { checkAgentDocs } from '../check/check-agent-docs.ts';
 import { LLMS_FILE } from '../consts.ts';
 import { AgentDocsError } from '../core/errors.ts';
@@ -33,6 +34,14 @@ const USAGE = [
   '  check              Check the package against the agent docs standard. Changes nothing.',
   '  help               Print this message.',
 ].join('\n');
+
+const BASE_URL = 'base-url';
+/** The options `agent-docs llms` takes. */
+const LLMS_OPTIONS = {
+  check: { type: 'boolean' },
+  stdout: { type: 'boolean' },
+  [BASE_URL]: { type: 'string' },
+} as const;
 
 /**
  * Runs one CLI command against a package.
@@ -81,21 +90,39 @@ export function runCli(argv: readonly string[], cwd: string, output: CliOutput):
  * @throws {@link AgentDocsError} If an option is wrong or the docs can't be indexed.
  */
 function runLlms(args: readonly string[], cwd: string, output: CliOutput): ExitCode {
-  const known = new Set(['--check', '--stdout', '--base-url']);
-  const baseUrlIndex = args.indexOf('--base-url');
-  const baseUrl = baseUrlIndex === -1 ? undefined : args[baseUrlIndex + 1];
-  const isBaseUrlValue = (index: number): boolean => baseUrlIndex !== -1 && index === baseUrlIndex + 1;
-  const unknown = args.filter((arg, index) => known.has(arg) === false && isBaseUrlValue(index) === false);
-  const problems = unknown.map((arg) => `unknown option "${arg}": see "agent-docs help".`);
-  const lacksBaseUrl = baseUrlIndex !== -1 && (baseUrl === undefined || baseUrl.startsWith('--'));
-  if (lacksBaseUrl) {
+  const { values, tokens } = parseArgs({
+    args: [...args],
+    options: LLMS_OPTIONS,
+    strict: false,
+    allowPositionals: true,
+    tokens: true,
+  });
+  const problems: string[] = [];
+  for (const token of tokens) {
+    const isKnownOption = token.kind === 'option' && Object.hasOwn(LLMS_OPTIONS, token.name);
+    if (token.kind === 'option-terminator' || isKnownOption) {
+      continue;
+    }
+    const raw = token.kind === 'option' ? token.rawName : token.value;
+    problems.push(`unknown option "${raw}": see "agent-docs help".`);
+  }
+  for (const token of tokens) {
+    const isFlagWithValue = token.kind === 'option' && token.name !== BASE_URL && token.value !== undefined;
+    if (isFlagWithValue) {
+      problems.push(`${token.rawName} takes no value.`);
+    }
+  }
+  const baseUrl = values[BASE_URL];
+  const isBaseUrlGiven = BASE_URL in values;
+  const isBaseUrlMissing = typeof baseUrl !== 'string' || baseUrl === '' || baseUrl.startsWith('--');
+  if (isBaseUrlGiven && isBaseUrlMissing) {
     problems.push('--base-url needs a URL after it.');
   }
   if (problems.length > 0) {
     throw new AgentDocsError(problems);
   }
-  const plan = planLlms({ root: cwd, baseUrl });
-  if (args.includes('--stdout')) {
+  const plan = planLlms({ root: cwd, baseUrl: typeof baseUrl === 'string' ? baseUrl : undefined });
+  if (values.stdout === true) {
     for (const file of plan.files) {
       output.out(plan.files.length > 1 ? `==> ${file.path} <==\n${file.content}` : file.content);
     }
@@ -103,7 +130,7 @@ function runLlms(args: readonly string[], cwd: string, output: CliOutput): ExitC
   }
   const pageCount = plan.files.length - 1;
   const pagesNote = plan.placement === ExportPlacement.Pages ? ` and ${pageCount} export pages` : '';
-  if (args.includes('--check')) {
+  if (values.check === true) {
     const stale = findStaleFiles(cwd, plan);
     if (stale.length > 0) {
       throw new AgentDocsError(stale);
