@@ -25,10 +25,10 @@ skill, the code rules in `coding-standards`, and the docs standard this package 
 | Folder | Holds |
 | --- | --- |
 | `src/core` | reading package.json, `_agents/llms.json` and the docs folder; the error type |
-| `src/markdown` | GitHub anchors, link extraction, a page's title and summary |
+| `src/markdown` | GitHub anchors, link extraction, frontmatter, a page's title and summary |
 | `src/exports` | reading TypeScript: comments, doc summaries, declarations, `exports` entries, the export index |
 | `src/llms` | planning, writing and checking llms.txt and the generated export pages |
-| `src/check` | the eleven `check` rules |
+| `src/check` | the twelve `check` rules |
 | `src/cli` | argument handling; `src/bin.ts` is the executable |
 | `tests/fixtures` | sample packages the tests read; never linted or type-checked |
 
