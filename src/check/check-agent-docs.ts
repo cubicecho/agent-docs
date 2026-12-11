@@ -7,7 +7,7 @@ import { markdownFiles } from '../core/files.ts';
 import { isJsonObject, readJsonFile } from '../core/json.ts';
 import { type PackageManifest, readPackageManifest } from '../core/package-manifest.ts';
 import { LIMIT_DEFAULTS, type LimitSettings } from '../defaults.ts';
-import { headings, links } from '../markdown/anchors.ts';
+import { type Heading, headings, links } from '../markdown/anchors.ts';
 import {
   EXEC_PLUGIN,
   EXEC_SUGGESTION,
@@ -30,7 +30,6 @@ const URL_SCHEME = /^[a-z][a-z0-9+.-]*:/i;
 const LICENSE_FILE = /^(LICEN[CS]E|COPYING)(\.|$)/i;
 /** The heading level of a page's sections. */
 const SECTION_LEVEL = 2;
-const SECTION_START = /^## /m;
 /** The anchors of headings a contents list goes by. */
 const CONTENTS_ANCHORS = ['contents', 'table-of-contents', 'on-this-page'];
 const HAXELIB_PLUGIN = 'semantic-release-haxelib';
@@ -151,17 +150,14 @@ function pageProblems(root: string, pages: readonly string[], limits: LimitSetti
  * first, is not a section.
  */
 function contentsOf(text: string): { top: string; sections: string[] } {
-  const sections = headings(text)
-    .filter((heading) => heading.level === SECTION_LEVEL)
-    .map((heading) => heading.anchor);
-  const firstSection = text.search(SECTION_START);
-  const hasOwnHeading = sections.length > 0 && CONTENTS_ANCHORS.includes(sections[0]);
+  const lines = text.split('\n');
+  const sections = headings(text).filter((heading) => heading.level === SECTION_LEVEL);
+  const above = (heading: Heading | undefined): string => lines.slice(0, heading?.line ?? lines.length).join('\n');
+  const hasOwnHeading = sections.length > 0 && CONTENTS_ANCHORS.includes(sections[0].anchor);
   if (hasOwnHeading === false) {
-    return { top: text.slice(0, Math.max(0, firstSection)), sections };
+    return { top: sections.length === 0 ? '' : above(sections[0]), sections: sections.map((h) => h.anchor) };
   }
-  const afterHeading = firstSection + 1;
-  const next = text.slice(afterHeading).search(SECTION_START);
-  return { top: next === -1 ? text : text.slice(0, afterHeading + next), sections: sections.slice(1) };
+  return { top: above(sections[1]), sections: sections.slice(1).map((h) => h.anchor) };
 }
 
 /**

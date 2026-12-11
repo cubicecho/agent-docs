@@ -1,4 +1,5 @@
 import { AgentDocsError } from '../core/errors.ts';
+import { proseLines } from './anchors.ts';
 
 /** What llms.txt says about one page. */
 export interface PageSummary {
@@ -9,7 +10,7 @@ export interface PageSummary {
 }
 
 const H1 = /^# \S/;
-const NOT_PROSE = /^(#|>|[-*|]|\d+\.|<|```)/;
+const NOT_PROSE = /^(#|>|[-*|]|\d+\.|<)/;
 const MARKDOWN_LINK = /\[([^\]]+)\]\([^)]*\)/g;
 
 /**
@@ -25,25 +26,26 @@ const MARKDOWN_LINK = /\[([^\]]+)\]\([^)]*\)/g;
  * Links become their text, because a relative link from a page breaks once copied into llms.txt.
  */
 export function describePage(path: string, text: string): PageSummary {
-  const lines = text.split('\n');
-  const h1Index = lines.findIndex((line) => H1.test(line));
-  if (h1Index === -1) {
+  const prose = proseLines(text);
+  const h1 = prose.findIndex((line) => H1.test(line.text));
+  if (h1 === -1) {
     throw new AgentDocsError([`${path} has no "# Title" line: start the page with one.`]);
   }
-  const title = lines[h1Index].slice(2).trim();
+  const title = prose[h1].text.slice(2).trim();
   const paragraph: string[] = [];
-  let inFence = false;
   let inComment = false;
-  for (const line of lines.slice(h1Index + 1)) {
-    if (line.startsWith('```')) {
-      inFence = inFence === false;
+  let previousIndex = prose[h1].index;
+  for (const line of prose.slice(h1 + 1)) {
+    const isAfterFence = line.index !== previousIndex + 1;
+    previousIndex = line.index;
+    if (isAfterFence && paragraph.length > 0) {
+      break;
     }
-    const opensComment = inFence === false && line.includes('<!--');
-    if (opensComment) {
+    if (line.text.includes('<!--')) {
       inComment = true;
     }
     if (inComment) {
-      if (line.includes('-->')) {
+      if (line.text.includes('-->')) {
         inComment = false;
       }
       if (paragraph.length > 0) {
@@ -51,8 +53,8 @@ export function describePage(path: string, text: string): PageSummary {
       }
       continue;
     }
-    const trimmed = line.trim();
-    const isProse = inFence === false && trimmed !== '' && NOT_PROSE.test(trimmed) === false;
+    const trimmed = line.text.trim();
+    const isProse = trimmed !== '' && NOT_PROSE.test(trimmed) === false;
     if (isProse) {
       paragraph.push(trimmed);
     } else if (paragraph.length > 0) {
