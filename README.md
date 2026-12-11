@@ -16,7 +16,7 @@ package, one set of fixes.
 npm i -D @cubicecho/agent-docs
 ```
 
-Node 22 or later. No runtime dependencies.
+Node 22.12 or later. One runtime dependency, `oxc-parser`, which reads TypeScript.
 
 ## Quick start
 

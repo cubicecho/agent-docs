@@ -1,9 +1,11 @@
-import { type DocBlock, scanSource } from './scan.ts';
+import { parseSync } from 'oxc-parser';
+import { AgentDocsError } from '../core/errors.ts';
+import { attachedBlock, type DocBlock, docBlocks, isFollowedByBlankLine } from './doc-blocks.ts';
 import { paragraphs, summarize } from './summary.ts';
 
 /** A top-level declaration and what its doc comment says. */
 export interface Declaration {
-  /** The declared name; `default` for an `export default` with no name of its own. */
+  /** The declared name; `default` for an `export default`. */
   name: string;
   /** An interface or type alias. */
   isType: boolean;
@@ -58,158 +60,225 @@ export interface ModuleSource {
   declarations: Declaration[];
   /** Export statements in order. */
   statements: ExportStatement[];
-  /** Named imports by local name. */
+  /** Named and default imports by local name; a default import's `imported` is `default`. */
   imports: Map<string, { imported: string; specifier: string }>;
-  /** Line numbers of `export` statements none of the patterns read. */
+  /** Line numbers of `export` statements this reader can't index, such as `export =`. */
   unreadLines: number[];
 }
 
-const DECLARATION =
-  /^(export[ \t]+)?(?:declare[ \t]+)?(default[ \t]+)?(?:abstract[ \t]+)?(?:async[ \t]+)?(function[ \t]*\*?|const|let|var|class|interface|type|enum|namespace)[ \t]+([A-Za-z_$][\w$]*)/gm;
-const DEFAULT_EXPRESSION = /^export[ \t]+default\b/gm;
-const LIST = /^export[ \t]+(type[ \t]+)?\{([^}]*)\}(?:\s*from\s*(['"])([^'"\n]+)\3)?/gm;
-const ALL = /^export[ \t]+(?:type[ \t]+)?\*(?:\s+as\s+([\w$]+))?\s+from\s*(['"])([^'"\n]+)\2/gm;
-const IMPORT = /^import[ \t]+(type[ \t]+)?\{([^}]*)\}\s*from\s*(['"])([^'"\n]+)\3/gm;
-const EXPORT_KEYWORD = /^export\b/gm;
-const TYPE_KINDS = new Set(['interface', 'type']);
+type Program = ReturnType<typeof parseSync>['program'];
+type Statement = Program['body'][number];
+type ExportNamed = Extract<Statement, { type: 'ExportNamedDeclaration' }>;
+type DeclarationNode = NonNullable<ExportNamed['declaration']>;
+type Specifier = ExportNamed['specifiers'][number];
+type ModuleExportName = Specifier['local'];
+type VariableNode = Extract<DeclarationNode, { type: 'VariableDeclaration' }>;
+type BindingPattern = VariableNode['declarations'][number]['id'];
+
+const TYPE_ONLY = 'type';
+const DEFAULT_NAME = 'default';
+/** Top-level statements that declare names, and whether those names are types only. */
+const DECLARATION_KINDS: Readonly<Record<string, boolean>> = {
+  FunctionDeclaration: false,
+  TSDeclareFunction: false,
+  ClassDeclaration: false,
+  VariableDeclaration: false,
+  TSEnumDeclaration: false,
+  TSModuleDeclaration: false,
+  TSInterfaceDeclaration: true,
+  TSTypeAliasDeclaration: true,
+};
+/** Export statements outside declarations, lists and `export *`, which name nothing the index can list. */
+const UNREAD_STATEMENTS = new Set(['TSExportAssignment', 'TSNamespaceExportDeclaration']);
 
 /**
  * Reads the shape of one TypeScript module.
  *
- * @param file - The file's path relative to the package root, for messages.
+ * @param file - The file's path relative to the package root, for the parser's language and for messages.
  * @param source - The file's text.
  * @returns Its declarations, exports, imports and own doc comment.
- * @throws {@link AgentDocsError} If a block comment never closes.
+ * @throws {@link AgentDocsError} If the file doesn't parse.
  *
  * @remarks
- * Only top-level code at the start of a line is read, as a formatter leaves it. An `export` statement that no
- * pattern reads is reported in `unreadLines` rather than skipped, so the index never quietly drops an export.
+ * An `export` statement that names nothing indexable (`export =`, `export import`) is reported in `unreadLines`
+ * rather than skipped, so the index never quietly drops an export.
  */
 export function parseModule(file: string, source: string): ModuleSource {
-  const { code, docBlocks } = scanSource(file, source);
-  const declarations: Declaration[] = [];
-  for (const match of code.matchAll(DECLARATION)) {
-    const [, exportKeyword, defaultKeyword, kind, name] = match;
-    const block = attachedBlock(source, docBlocks, match.index);
-    declarations.push({
-      name: defaultKeyword ? 'default' : name,
-      isType: TYPE_KINDS.has(kind),
-      isExported: Boolean(exportKeyword),
-      summary: block ? summarize(block.body) : '',
-      offset: match.index,
-    });
+  const { program, comments, errors } = parseSync(file, source);
+  if (errors.length > 0) {
+    throw new AgentDocsError(
+      errors.map((error) => {
+        const line = lineNumber(source, error.labels[0]?.start ?? 0);
+        return `${file}:${line} doesn't parse: ${error.message}. Fix the syntax.`;
+      }),
+    );
   }
-  const statements = exportStatements(code);
-  const read = new Set([...declarations.map((d) => d.offset), ...statements.map((s) => s.offset)]);
-  for (const match of code.matchAll(DEFAULT_EXPRESSION)) {
-    const isUnread = read.has(match.index) === false;
-    if (isUnread) {
-      const block = attachedBlock(source, docBlocks, match.index);
-      const summary = block ? summarize(block.body) : '';
-      declarations.push({ name: 'default', isType: false, isExported: true, summary, offset: match.index });
-      read.add(match.index);
-    }
-  }
-  const unreadLines = [...code.matchAll(EXPORT_KEYWORD)]
-    .filter((match) => read.has(match.index) === false)
-    .map((match) => lineNumber(code, match.index));
-  const moduleBlock = docBlocks.find((block) => isFollowedByBlankLine(source, block));
-  return {
+  const blocks = docBlocks(comments);
+  const module: ModuleSource = {
     file,
-    moduleDoc: moduleBlock ? paragraphs(moduleBlock.body) : [],
-    declarations: declarations.sort((a, b) => a.offset - b.offset),
-    statements,
-    imports: namedImports(code),
-    unreadLines,
+    moduleDoc: [],
+    declarations: [],
+    statements: [],
+    imports: new Map(),
+    unreadLines: [],
   };
-}
-
-/**
- * The `export { … }` and `export *` statements of a file.
- *
- * @param code - The file with comments blanked.
- * @returns The statements, in order.
- */
-function exportStatements(code: string): ExportStatement[] {
-  const statements: ExportStatement[] = [];
-  for (const match of code.matchAll(LIST)) {
-    const [, typeKeyword, inner, , specifier] = match;
-    const names = listedNames(inner, Boolean(typeKeyword));
-    statements.push({ form: ExportForm.List, names, specifier: specifier ?? null, offset: match.index });
+  for (const statement of program.body) {
+    readStatement(module, statement, source, blocks);
   }
-  for (const match of code.matchAll(ALL)) {
-    const [, namespace, , specifier] = match;
-    const names = namespace ? [{ local: namespace, exported: namespace, isType: false }] : [];
-    const form = namespace ? ExportForm.Namespace : ExportForm.All;
-    statements.push({ form, names, specifier, offset: match.index });
-  }
-  return statements.sort((a, b) => a.offset - b.offset);
+  const moduleBlock = blocks.find((block) => isFollowedByBlankLine(source, block));
+  module.moduleDoc = moduleBlock ? paragraphs(moduleBlock.body) : [];
+  return module;
 }
 
 /**
- * The names in the braces of an import or export list.
+ * Adds what one top-level statement declares, exports or imports.
  *
- * @param inner - The text between the braces.
- * @param isTypeList - Whether the whole list is marked `type`.
- * @returns One entry per name, with its `as` rename applied.
- */
-function listedNames(inner: string, isTypeList: boolean): ListedName[] {
-  return inner
-    .split(',')
-    .map((entry) => entry.trim())
-    .filter((entry) => entry !== '')
-    .map((entry) => {
-      const isType = isTypeList || entry.startsWith('type ');
-      const [local, exported = local] = entry.replace(/^type\s+/, '').split(/\s+as\s+/);
-      return { local, exported, isType };
-    });
-}
-
-/**
- * The named imports of a file.
- *
- * @param code - The file with comments blanked.
- * @returns The imported name and module per local name.
- */
-function namedImports(code: string): Map<string, { imported: string; specifier: string }> {
-  const imports = new Map<string, { imported: string; specifier: string }>();
-  for (const [, typeKeyword, inner, , specifier] of code.matchAll(IMPORT)) {
-    for (const { local, exported } of listedNames(inner, Boolean(typeKeyword))) {
-      imports.set(exported, { imported: local, specifier });
-    }
-  }
-  return imports;
-}
-
-/**
- * The doc comment directly above a position, with no blank line between.
- *
+ * @param module - The module being read; changed in place.
+ * @param statement - The statement.
  * @param source - The file's text.
  * @param blocks - The file's doc comments.
- * @param offset - Where the declaration starts.
- * @returns The comment, or undefined when the nearest one is separated by a blank line or by code.
  */
-function attachedBlock(source: string, blocks: readonly DocBlock[], offset: number): DocBlock | undefined {
-  const block = blocks.findLast((candidate) => candidate.end <= offset);
-  if (block === undefined) {
-    return undefined;
+function readStatement(module: ModuleSource, statement: Statement, source: string, blocks: readonly DocBlock[]): void {
+  const offset = statement.start;
+  const block = attachedBlock(source, blocks, offset);
+  const summary = block ? summarize(block.body) : '';
+  const declare = (names: readonly string[], isType: boolean, isExported: boolean): void => {
+    module.declarations.push(...names.map((name) => ({ name, isType, isExported, summary, offset })));
+  };
+  if (UNREAD_STATEMENTS.has(statement.type)) {
+    module.unreadLines.push(lineNumber(source, offset));
+    return;
   }
-  const between = source.slice(block.end, offset).split('\n');
-  const isAttached = between.slice(1, -1).every((line) => line.trim().startsWith('//') || line.trim().startsWith('@'));
-  const isOnlySpace = between[0].trim() === '' && between[between.length - 1].trim() === '';
-  return isAttached && isOnlySpace ? block : undefined;
+  if (statement.type === 'ImportDeclaration') {
+    readImport(module, statement);
+    return;
+  }
+  if (statement.type === 'ExportDefaultDeclaration') {
+    declare([DEFAULT_NAME], statement.declaration.type === 'TSInterfaceDeclaration', true);
+    return;
+  }
+  if (statement.type === 'ExportAllDeclaration') {
+    const specifier = statement.source.value;
+    const isType = statement.exportKind === TYPE_ONLY;
+    const namespace = statement.exported === null ? undefined : exportName(statement.exported);
+    const names = namespace === undefined ? [] : [{ local: namespace, exported: namespace, isType }];
+    const form = namespace === undefined ? ExportForm.All : ExportForm.Namespace;
+    module.statements.push({ form, names, specifier, offset });
+    return;
+  }
+  if (statement.type === 'ExportNamedDeclaration') {
+    if (statement.declaration === null) {
+      const isTypeList = statement.exportKind === TYPE_ONLY;
+      const names = statement.specifiers.map((specifier) => listedName(specifier, isTypeList));
+      module.statements.push({ form: ExportForm.List, names, specifier: statement.source?.value ?? null, offset });
+      return;
+    }
+    const kind = DECLARATION_KINDS[statement.declaration.type];
+    if (kind === undefined) {
+      module.unreadLines.push(lineNumber(source, offset));
+      return;
+    }
+    declare(declaredNames(statement.declaration), kind, true);
+    return;
+  }
+  if (isDeclaration(statement)) {
+    declare(declaredNames(statement), DECLARATION_KINDS[statement.type], false);
+  }
 }
 
 /**
- * Whether a doc comment is the file's own: followed by a blank line, or by nothing.
+ * Whether a top-level statement is a declaration this reader lists.
  *
- * @param source - The file's text.
- * @param block - One of its doc comments.
- * @returns true when the line after the comment is blank or the file ends.
+ * @param statement - Any top-level statement.
+ * @returns true for the kinds in `DECLARATION_KINDS`.
  */
-function isFollowedByBlankLine(source: string, block: DocBlock): boolean {
-  const [rest = '', next] = source.slice(block.end).split('\n', 2);
-  return rest.trim() === '' && (next === undefined || next.trim() === '');
+function isDeclaration(statement: Statement): statement is Extract<Statement, DeclarationNode> {
+  return statement.type in DECLARATION_KINDS;
+}
+
+/**
+ * Records the named and default imports of an `import` statement.
+ *
+ * @param module - The module being read; changed in place.
+ * @param statement - The `import` statement.
+ */
+function readImport(module: ModuleSource, statement: Extract<Statement, { type: 'ImportDeclaration' }>): void {
+  const specifier = statement.source.value;
+  for (const entry of statement.specifiers) {
+    if (entry.type === 'ImportSpecifier') {
+      module.imports.set(entry.local.name, { imported: exportName(entry.imported), specifier });
+    } else if (entry.type === 'ImportDefaultSpecifier') {
+      module.imports.set(entry.local.name, { imported: DEFAULT_NAME, specifier });
+    }
+  }
+}
+
+/**
+ * The names a declaration binds at the top level.
+ *
+ * @param declaration - A function, class, variable, enum, namespace, interface or type alias declaration.
+ * @returns Its names; every name a destructuring pattern binds; none for `declare global` or `declare module '…'`.
+ */
+function declaredNames(declaration: DeclarationNode): string[] {
+  if (declaration.type === 'VariableDeclaration') {
+    return declaration.declarations.flatMap((declarator) => boundNames(declarator.id));
+  }
+  if (declaration.type === 'TSModuleDeclaration') {
+    const isNamed = declaration.global === false && declaration.id.type === 'Identifier';
+    return isNamed && 'name' in declaration.id ? [declaration.id.name] : [];
+  }
+  if (declaration.type === 'TSImportEqualsDeclaration') {
+    return [];
+  }
+  return declaration.id === null ? [] : [declaration.id.name];
+}
+
+/**
+ * The names a binding pattern introduces.
+ *
+ * @param pattern - An identifier, or an object or array pattern.
+ * @returns Every identifier it binds, in order.
+ */
+function boundNames(pattern: BindingPattern): string[] {
+  if (pattern.type === 'Identifier') {
+    return [pattern.name];
+  }
+  if (pattern.type === 'AssignmentPattern') {
+    return boundNames(pattern.left);
+  }
+  if (pattern.type === 'ObjectPattern') {
+    return pattern.properties.flatMap((property) =>
+      property.type === 'RestElement' ? boundNames(property.argument) : boundNames(property.value),
+    );
+  }
+  return pattern.elements.flatMap((element) => {
+    if (element === null) {
+      return [];
+    }
+    return element.type === 'RestElement' ? boundNames(element.argument) : boundNames(element);
+  });
+}
+
+/**
+ * One entry of an `export { … }` list.
+ *
+ * @param specifier - The entry.
+ * @param isTypeList - Whether the whole list is marked `type`.
+ * @returns Its local and exported names, and whether it is type-only.
+ */
+function listedName(specifier: Specifier, isTypeList: boolean): ListedName {
+  const isType = isTypeList || specifier.exportKind === TYPE_ONLY;
+  return { local: exportName(specifier.local), exported: exportName(specifier.exported), isType };
+}
+
+/**
+ * The text of a name in an import or export list, which may be a string literal.
+ *
+ * @param node - An identifier or string literal.
+ * @returns The name.
+ */
+function exportName(node: ModuleExportName): string {
+  return node.type === 'Literal' ? node.value : node.name;
 }
 
 /**

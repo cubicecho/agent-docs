@@ -1,7 +1,8 @@
 # AGENTS.md
 
 `@cubicecho/agent-docs`: the `agent-docs` CLI (`llms`, `check`) and the functions behind it. Node >= 22, ESM,
-TypeScript, no runtime dependencies (Node built-ins only).
+TypeScript, one runtime dependency: `oxc-parser`, pinned to an exact version, reads TypeScript. Everything else is
+Node built-ins.
 
 The generic rules (TypeScript, Biome, doc comments, commits and releases) are in the `cubicecho_typescript`
 skill, the code rules in `coding-standards`, and the docs standard this package enforces in
