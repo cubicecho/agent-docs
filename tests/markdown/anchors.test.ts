@@ -75,3 +75,19 @@ describe('links', () => {
     expect(links(text)).toEqual(['a.md', 'b c.md', 'i.png', './ref.md#part']);
   });
 });
+
+describe('frontmatter', () => {
+  const page = '---\nname: sample\ndescription: x\n---\n\n# Sample\n\n## Use\n\n[a](a.md)\n';
+
+  it('is not read as a setext heading', () => {
+    expect(headings(page).map((heading) => heading.anchor)).toEqual(['sample', 'use']);
+  });
+
+  it('keeps a "---" later in the file as an underline', () => {
+    expect(headings('Intro\n---\n').map((heading) => heading.anchor)).toEqual(['intro']);
+  });
+
+  it('holds no links', () => {
+    expect(links('---\nurl: "[x](gone.md)"\n---\n[a](a.md)\n')).toEqual(['a.md']);
+  });
+});

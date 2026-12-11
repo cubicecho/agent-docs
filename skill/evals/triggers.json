@@ -1,0 +1,21 @@
+[
+  {"query": "add an llms.txt to agent-mcp-pool and make sure it actually ends up in the npm tarball", "should_trigger": true},
+  {"query": "the README for drizzle-graphql is 170kb, can we split it so agents still find everything", "should_trigger": true},
+  {"query": "audit my dropecho haxe libs and write github issues for what each needs so coding agents can use them", "should_trigger": true},
+  {"query": "set up context7.json for graphql-casl", "should_trigger": true},
+  {"query": "our CLAUDE.md and AGENTS.md in auto-cal say different things, which one wins and how should they be set up", "should_trigger": true},
+  {"query": "review this PR that adds docs for consumers of @cubicecho/discovery-core", "should_trigger": true},
+  {"query": "where should consumer-facing agent docs live for a HACS integration", "should_trigger": true},
+  {"query": "llms.txt generator is out of date in mcp-discovery, CI is failing on llms:check", "should_trigger": true},
+  {"query": "agent-docs check says skill/SKILL.md has no description, what does it want", "should_trigger": true},
+  {"query": "ship the graphql-mcp usage skill inside the npm package like server-kit does", "should_trigger": true},
+  {"query": "npm run docs:check fails: package.json files lacks _agents/docs", "should_trigger": true},
+  {"query": "write tsdoc comments for the exported functions in src/pool.ts", "should_trigger": false},
+  {"query": "update the domain model for telos after renaming tasks to todos", "should_trigger": false},
+  {"query": "make a new skill on the skills server for my HA integrations", "should_trigger": false},
+  {"query": "fix the failing semantic-release step that publishes dropecho.noise to haxelib", "should_trigger": false},
+  {"query": "add a docs page to the cubeui storybook for the new Combobox", "should_trigger": false},
+  {"query": "write the changelog entry for ai-router 0.19", "should_trigger": false},
+  {"query": "build a graphql mcp endpoint for ethos so agents can call it", "should_trigger": false},
+  {"query": "rename AgentRun to Run across agent-core", "should_trigger": false}
+]

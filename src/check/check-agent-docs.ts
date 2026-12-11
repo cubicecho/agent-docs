@@ -18,6 +18,7 @@ import {
   tracksLlms,
 } from './generation.ts';
 import { retiredWordProblems } from './retired-words.ts';
+import { findSkills, skillProblems } from './skills.ts';
 
 /** What {@link checkAgentDocs} found. */
 export interface CheckResult {
@@ -25,6 +26,8 @@ export interface CheckResult {
   problems: string[];
   /** How many pages the docs folder holds. */
   pageCount: number;
+  /** How many skills the repo holds: the shipped one and those in `.claude/skills/` or `.agents/skills/`. */
+  skillCount: number;
 }
 
 const URL_SCHEME = /^[a-z][a-z0-9+.-]*:/i;
@@ -48,30 +51,33 @@ const LINKED_FILES = [LLMS_FILE, 'README.md', 'AGENTS.md'];
  * The rules: pages within `pageLimitKb`, a contents list on a page over `contentsAfterLines`, relative links that
  * resolve inside the repo (README has none but `#anchor`s), the README's hidden pointer, CLAUDE.md as a link to
  * AGENTS.md, no hidden `.agents/`, a LICENSE and the right `files` for a published package, the
- * semantic-release-haxelib file list, llms.txt generated when the package is packed and kept out of git, and no doc
- * using a word the domain model retired. A private workspace root is held to the repo-level rules only.
+ * semantic-release-haxelib file list, llms.txt generated when the package is packed and kept out of git, no doc
+ * using a word the domain model retired, and skills that load and ship. A private workspace root is held to the
+ * repo-level rules only.
  */
 export function checkAgentDocs(root: string, overrides: Partial<LimitSettings> = {}): CheckResult {
   const limits = { ...LIMIT_DEFAULTS, ...overrides };
   const problems: string[] = [];
   const setup = readSetup(root, problems);
   if (setup === undefined) {
-    return { problems, pageCount: 0 };
+    return { problems, pageCount: 0, skillCount: 0 };
   }
   const { docsDir, isWorkspaceRoot, pages } = setup;
+  const skills = findSkills(root);
   if (pages.length === 0 && isWorkspaceRoot === false) {
     problems.push(`${docsDir}/ has no pages: write the agent docs there, starting with 01-install.md.`);
   }
   problems.push(
     ...pageProblems(root, pages, limits),
-    ...linkProblems(root, pages, isWorkspaceRoot),
+    ...linkProblems(root, [...new Set([...pages, ...skills.markdown])], isWorkspaceRoot),
     ...repoProblems(root, isWorkspaceRoot),
-    ...packageProblems(root, docsDir),
+    ...packageProblems(root, docsDir, skills.shipped),
     ...haxelibProblems(root, pages),
     ...generationProblems(root),
-    ...retiredWordProblems(root, pages),
+    ...retiredWordProblems(root, [...pages, ...skills.markdown]),
+    ...skillProblems(root, skills, limits.pageLimitKb, pages),
   );
-  return { problems, pageCount: pages.length };
+  return { problems, pageCount: pages.length, skillCount: skills.skillFiles.length };
 }
 
 /**
@@ -166,7 +172,7 @@ function contentsOf(text: string): { top: string; sections: string[] } {
  * Rule 3: every relative link resolves inside the repo, and the README has none but anchors.
  *
  * @param root - Package root.
- * @param pages - Absolute page paths.
+ * @param pages - Absolute paths of the pages and the skill files.
  * @param isWorkspaceRoot - A private monorepo root, whose README is read on GitHub only.
  * @returns One line per bad link.
  */
@@ -246,13 +252,14 @@ function repoProblems(root: string, isWorkspaceRoot: boolean): string[] {
 }
 
 /**
- * Rules 7 and 8: a published package ships a license, llms.txt and the pages, and never all of `_agents`.
+ * Rules 7 and 8: a published package ships a license, llms.txt, the pages and its skill, and never all of `_agents`.
  *
  * @param root - Package root.
  * @param docsDir - The pages' folder, which `files` must list.
+ * @param skillDir - The shipped skill's folder, which `files` must list too; undefined when there is none.
  * @returns One line per problem; none for a private package.
  */
-function packageProblems(root: string, docsDir: string): string[] {
+function packageProblems(root: string, docsDir: string, skillDir: string | undefined): string[] {
   const manifest = readPackageManifest(root);
   if (manifest === undefined || manifest.isPrivate) {
     return [];
@@ -266,13 +273,14 @@ function packageProblems(root: string, docsDir: string): string[] {
     return found;
   }
   const files = manifest.files.map((f) => f.replace(/^\.\//, '').replace(/\/$/, ''));
-  for (const needed of [LLMS_FILE, docsDir]) {
+  const needs = skillDir === undefined ? [LLMS_FILE, docsDir] : [LLMS_FILE, docsDir, skillDir];
+  for (const needed of new Set(needs)) {
     if (files.includes(needed) === false) {
       found.push(`package.json "files" lacks "${needed}", so it never ships: add it.`);
     }
   }
   if (files.includes('_agents')) {
-    found.push(`package.json "files" ships all of "_agents": list "${docsDir}" (and "_agents/skills") instead.`);
+    found.push(`package.json "files" ships all of "_agents": list "${docsDir}" instead.`);
   }
   return found;
 }
