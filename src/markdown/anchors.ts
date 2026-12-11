@@ -26,6 +26,35 @@ export function slug(heading: string): string {
     .replace(/\s/g, '-');
 }
 
+/** A line of markdown outside code fences, and where it sits. */
+export interface ProseLine {
+  /** Its line number in the file, counted from 1. */
+  number: number;
+  /** The line itself. */
+  text: string;
+}
+
+/**
+ * The lines of a markdown text that sit outside code fences, with their line numbers.
+ *
+ * @param text - Markdown source.
+ * @returns The lines in order, fence lines themselves left out.
+ */
+export function numberedProseLines(text: string): ProseLine[] {
+  const out: ProseLine[] = [];
+  let isFenced = false;
+  for (const [index, line] of text.split('\n').entries()) {
+    if (FENCE.test(line)) {
+      isFenced = isFenced === false;
+      continue;
+    }
+    if (isFenced === false) {
+      out.push({ number: index + 1, text: line });
+    }
+  }
+  return out;
+}
+
 /**
  * The lines of a markdown text that sit outside code fences.
  *
@@ -33,18 +62,7 @@ export function slug(heading: string): string {
  * @returns The lines in order, fence lines themselves left out.
  */
 export function proseLines(text: string): string[] {
-  const out: string[] = [];
-  let isFenced = false;
-  for (const line of text.split('\n')) {
-    if (FENCE.test(line)) {
-      isFenced = isFenced === false;
-      continue;
-    }
-    if (isFenced === false) {
-      out.push(line);
-    }
-  }
-  return out;
+  return numberedProseLines(text).map((line) => line.text);
 }
 
 /**

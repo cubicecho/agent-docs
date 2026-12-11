@@ -27,7 +27,7 @@ skill, the code rules in `coding-standards`, and the docs standard this package 
 | `src/markdown` | GitHub anchors, link extraction, a page's title and summary |
 | `src/exports` | reading TypeScript: comments, doc summaries, declarations, `exports` entries, the export index |
 | `src/llms` | planning, writing and checking llms.txt and the generated export pages |
-| `src/check` | the ten `check` rules |
+| `src/check` | the eleven `check` rules |
 | `src/cli` | argument handling; `src/bin.ts` is the executable |
 | `tests/fixtures` | sample packages the tests read; never linted or type-checked |
 

@@ -17,6 +17,7 @@ import {
   releaseGeneratesLlms,
   tracksLlms,
 } from './generation.ts';
+import { retiredWordProblems } from './retired-words.ts';
 
 /** What {@link checkAgentDocs} found. */
 export interface CheckResult {
@@ -48,8 +49,8 @@ const LINKED_FILES = [LLMS_FILE, 'README.md', 'AGENTS.md'];
  * The rules: pages within `pageLimitKb`, a contents list on a page over `contentsAfterLines`, relative links that
  * resolve inside the repo (README has none but `#anchor`s), the README's hidden pointer, CLAUDE.md as a link to
  * AGENTS.md, no hidden `.agents/`, a LICENSE and the right `files` for a published package, the
- * semantic-release-haxelib file list, and llms.txt generated when the package is packed and kept out of git. A
- * private workspace root is held to the repo-level rules only.
+ * semantic-release-haxelib file list, llms.txt generated when the package is packed and kept out of git, and no doc
+ * using a word the domain model retired. A private workspace root is held to the repo-level rules only.
  */
 export function checkAgentDocs(root: string, overrides: Partial<LimitSettings> = {}): CheckResult {
   const limits = { ...LIMIT_DEFAULTS, ...overrides };
@@ -69,6 +70,7 @@ export function checkAgentDocs(root: string, overrides: Partial<LimitSettings> =
     ...packageProblems(root, docsDir),
     ...haxelibProblems(root, pages),
     ...generationProblems(root),
+    ...retiredWordProblems(root, pages),
   );
   return { problems, pageCount: pages.length };
 }
