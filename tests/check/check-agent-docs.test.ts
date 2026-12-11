@@ -386,3 +386,101 @@ describe('rule 10: llms.txt generated on pack, not committed', () => {
     );
   });
 });
+
+describe('rule 11: retired words', () => {
+  const MODEL = [
+    '# Domain model',
+    '',
+    '## Glossary',
+    '',
+    '#### Session (visit)',
+    '',
+    'A signed-in visit. Owner: `src/sessions/store.ts::SessionStore`.',
+    '',
+    '## Retired words',
+    '',
+    '| Retired | Use instead |',
+    '|---|---|',
+    '| `login`, logins | Session |',
+    '| sign on | Session |',
+    '',
+    '## Explain test',
+    '',
+    'A login here is not checked: the domain model names its own retired words.',
+    '',
+  ].join('\n');
+
+  /**
+   * The passing fixture with the domain model above, plus one more edit.
+   *
+   * @param change - Edits the copy in place, after the model is written.
+   * @returns The problems the checker reports for it.
+   */
+  function retiredAfter(change: (root: string) => void): string[] {
+    return problemsAfter((root) => {
+      writeFileSync(join(root, '_agents/domain-model.md'), MODEL);
+      change(root);
+    });
+  }
+
+  it('passes when no doc uses a retired word, the domain model included', () => {
+    expect(retiredAfter(() => {})).toEqual([]);
+  });
+
+  it('fails a retired word in the README, a page and a note, in any case, with its line and replacement', () => {
+    expect(
+      retiredAfter((root) => {
+        writeFileSync(
+          join(root, 'README.md'),
+          `${readFileSync(join(root, 'README.md'), 'utf8')}\nYour Login lasts a day.\n`,
+        );
+        writeFileSync(
+          join(root, '_agents/docs/sessions.md'),
+          '# Sessions\n\nHow logins end.\n\nUse single  sign\non here.\n',
+        );
+        writeFileSync(join(root, '_agents/traps.md'), '# Traps\n\n## Expiry\n\n- **Cause:** the login cookie.\n');
+      }),
+    ).toEqual([
+      expect.stringMatching(/^README\.md:\d+ uses "login", which the domain model retired: write "Session" instead\.$/),
+      '_agents/docs/sessions.md:3 uses "logins", which the domain model retired: write "Session" instead.',
+      '_agents/traps.md:5 uses "login", which the domain model retired: write "Session" instead.',
+    ]);
+  });
+
+  it('skips code, link targets, longer words, the ledger and decision records', () => {
+    expect(
+      retiredAfter((root) => {
+        writeFileSync(
+          join(root, '_agents/docs/sessions.md'),
+          '# Sessions\n\nCall `login()` for now; see [the session](./login.md#sessions-older).\n\nA relogin or login_id is fine.\n\n```ts\nlogin();\n```\n',
+        );
+        writeFileSync(join(root, '_agents/docs/login.md'), '# Sessions, older\n\nHow sessions end.\n');
+        writeFileSync(
+          join(root, '_agents/coding-standards-todos.md'),
+          '# Ledger\n\n### R1 — rename login to Session\n',
+        );
+        mkdirSync(join(root, '_agents/decisions'));
+        writeFileSync(join(root, '_agents/decisions/0001-login.md'), '# Logins are cookies\n');
+      }),
+    ).toEqual([]);
+  });
+
+  it('fails a table row that lacks a column', () => {
+    expect(
+      problemsAfter((root) =>
+        writeFileSync(
+          join(root, '_agents/domain-model.md'),
+          '# M\n\n## Retired words\n\n| Retired | Use instead |\n|---|---|\n| login |  |\n',
+        ),
+      ),
+    ).toEqual([
+      '_agents/domain-model.md:7 has a "Retired words" row without both a retired word and the word to use: fill in both columns.',
+    ]);
+  });
+
+  it('does nothing without a domain model or its section', () => {
+    expect(
+      problemsAfter((root) => writeFileSync(join(root, '_agents/domain-model.md'), '# M\n\n## Glossary\n\nA login.\n')),
+    ).toEqual([]);
+  });
+});
