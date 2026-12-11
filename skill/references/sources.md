@@ -16,5 +16,7 @@ Where the rules in this skill come from. Checked 2026-12-11. When a source is ne
 | [Agent Skills specification](https://agentskills.io/specification) | `SKILL.md` frontmatter: `name` in lower-case letters, digits and hyphens, at most 64 characters, matching its folder; `description` required |
 | [Anthropic: skill authoring best practices](https://platform.claude.com/docs/en/agents-and-tools/agent-skills/best-practices) | One default, no time-sensitive prose, consistent terms, contents list over ~100 lines, progressive disclosure through topic files |
 | [`@cubicecho/agent-docs`](https://github.com/cubicecho/agent-docs) `_agents/docs/` | What the tool reads, writes and fails on; its pages win over this skill on tool facts |
-| Local: `libs/server-kit/skill/` and `cubeui/skill/` with their `.claude/skills/` pointers; `semantic-release-haxelib/src/prepare.js` | The shipped-skill layout and pointer; what the haxelib zip contains |
+| Local: `libs/server-kit/skill/` and `cubeui/skill/` with their `.claude/skills/` pointers | The shipped-skill layout and pointer |
+| Local: `semantic-release-haxelib/src/prepare.js` | What the haxelib zip contains |
+| Local, now replaced by this package: cubeui's `scripts/check-skill-files.mjs` and agent-core's `scripts/llms-txt.mjs` | Where the 25 KB page limit, the link check and generating llms.txt from exports started |
 | Baseline runs, 2026-11-29 (graphql-better-auth, dropecho.ds, without this skill) | The gotchas: agent rules put in the README, docs left out of packages, relative README links, stale hand-written inventories |
