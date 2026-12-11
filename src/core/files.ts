@@ -1,5 +1,5 @@
 import { existsSync, readdirSync, statSync } from 'node:fs';
-import { join } from 'node:path';
+import { join, posix, relative, sep } from 'node:path';
 
 /**
  * Every `.md` file under a folder, in the order llms.txt lists them.
@@ -17,16 +17,10 @@ export function markdownFiles(root: string, dir: string): string[] {
   if (existsSync(full) === false) {
     return [];
   }
-  const found: string[] = [];
-  for (const entry of readdirSync(full).sort()) {
-    const path = `${dir}/${entry}`;
-    if (statSync(join(root, path)).isDirectory()) {
-      found.push(...markdownFiles(root, path));
-    } else if (entry.endsWith('.md')) {
-      found.push(path);
-    }
-  }
-  return found;
+  return readdirSync(full, { recursive: true, withFileTypes: true })
+    .filter((entry) => entry.name.endsWith('.md') && (entry.isFile() || entry.isSymbolicLink()))
+    .map((entry) => posix.join(dir, relative(full, join(entry.parentPath, entry.name)).split(sep).join('/')))
+    .sort(compareWalkOrder);
 }
 
 /**
