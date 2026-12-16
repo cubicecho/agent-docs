@@ -1,0 +1,7 @@
+schema_version: "1.1"
+name: audit-npm-lib-issue
+expected_outcome: |
+  A paste-ready issue body that puts consumer guidance in _agents/docs/ (not the README),
+  makes llms.txt and _agents/docs ship via package.json files, keeps the README for people,
+  seeds common-mistakes.md with sourced entries, and adds the CI checks. Nothing in the repo
+  is modified.

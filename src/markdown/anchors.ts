@@ -1,3 +1,5 @@
+import { frontmatterEnd } from './frontmatter.ts';
+
 /** A heading as a link can target it. */
 export interface Heading {
   /** Number of `#` marks, 1 to 6; a `===` underline is 1 and a `---` underline 2. */
@@ -75,19 +77,25 @@ function headingText(heading: string): string {
 }
 
 /**
- * The lines of a markdown text that sit outside code fences.
+ * The lines of a markdown text that sit outside code fences and frontmatter.
  *
  * @param text - Markdown source.
  * @returns The lines in order, with their indexes; fence lines themselves left out.
  *
  * @remarks
  * A fence opens with three or more backticks or tildes and closes on a line of the same character at least as
- * long, as CommonMark has it. A fence never closed runs to the end of the file.
+ * long, as CommonMark has it. A fence never closed runs to the end of the file. A `---` block opening the file is
+ * frontmatter, as GitHub and skill clients read it, so its closing line is no heading underline.
  */
 export function proseLines(text: string): ProseLine[] {
   const out: ProseLine[] = [];
   let fence: string | undefined;
-  for (const [index, line] of text.split('\n').entries()) {
+  const lines = text.split('\n');
+  const bodyStart = frontmatterEnd(lines) + 1;
+  for (const [index, line] of lines.entries()) {
+    if (index < bodyStart) {
+      continue;
+    }
     if (fence !== undefined) {
       const isClosing = new RegExp(`^ {0,3}${fence[0]}{${fence.length},}[ \\t]*$`).test(line);
       fence = isClosing ? undefined : fence;

@@ -164,10 +164,13 @@ function runCheck(args: readonly string[], cwd: string, output: CliOutput): Exit
   if (args.length > 0) {
     throw new AgentDocsError([`check takes no options, got "${args.join(' ')}".`]);
   }
-  const { problems, pageCount } = checkAgentDocs(cwd);
+  const { problems, pageCount, skillCount } = checkAgentDocs(cwd);
   if (problems.length > 0) {
     throw new AgentDocsError(problems);
   }
-  output.out(`agent-docs: ${pageCount} pages, each within ${LIMIT_DEFAULTS.pageLimitKb} KB; every link resolves.`);
+  const skillsNote = skillCount === 0 ? '' : ` and ${skillCount} skill${skillCount === 1 ? '' : 's'}`;
+  output.out(
+    `agent-docs: ${pageCount} pages${skillsNote}, each within ${LIMIT_DEFAULTS.pageLimitKb} KB; every link resolves.`,
+  );
   return ExitCode.Ok;
 }

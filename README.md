@@ -37,6 +37,15 @@ npm run llms                   # in CI: fails on a page without a title or summa
 npm run docs:check             # in CI: fails when the docs fall short of the standard
 ```
 
+## The agent skill
+
+How to apply the standard, for an agent, is the `agent-docs` skill in
+[`skill/`](https://github.com/cubicecho/agent-docs/tree/main/skill): `SKILL.md`, which routes, and one file
+per job (README and pages, llms.txt, packaging per ecosystem, CI, shipping a skill of your own, auditing a
+repo). It ships in the package, so `node_modules/@cubicecho/agent-docs/skill/` always matches the installed
+version. Put the directory wherever your agent reads skills and keep it whole, because the files link each
+other by relative path.
+
 ## Documentation
 
 - [llms.txt](https://cdn.jsdelivr.net/npm/@cubicecho/agent-docs/llms.txt), the index of everything below, as the latest release ships it
@@ -46,6 +55,7 @@ npm run docs:check             # in CI: fails when the docs fall short of the st
 - [What check enforces](https://github.com/cubicecho/agent-docs/blob/main/_agents/docs/checks.md)
 - [CI](https://github.com/cubicecho/agent-docs/blob/main/_agents/docs/ci.md)
 - [Common mistakes](https://github.com/cubicecho/agent-docs/blob/main/_agents/docs/common-mistakes.md)
+- [The skill](https://github.com/cubicecho/agent-docs/blob/main/skill/SKILL.md)
 - [Changelog](https://github.com/cubicecho/agent-docs/blob/main/CHANGELOG.md)
 
 ## License

@@ -23,6 +23,8 @@ export interface LayoutSettings {
   topLevelSection: string;
   /** Folder under the docs folder that receives the export index when llms.txt would be too large. */
   exportsFolder: string;
+  /** The skill a package ships for its consumers: a folder holding `SKILL.md` and the files it routes to. */
+  skillDir: string;
   /** Build output that `exports` targets point into. */
   outDir: string;
   /** Folders a dual build puts under `outDir`, one per module format, which `src/` does not have. */
@@ -36,6 +38,7 @@ export const LAYOUT_DEFAULTS: Readonly<LayoutSettings> = Object.freeze({
   docsDir: '_agents/docs',
   topLevelSection: 'Docs',
   exportsFolder: 'exports',
+  skillDir: 'skill',
   outDir: 'dist',
   formatFolders: Object.freeze(['esm', 'cjs']),
   sourceDir: 'src',

@@ -40,7 +40,7 @@ function editJson(path: string, edit: (value: Record<string, unknown>) => Record
 
 describe('a package that meets the standard', () => {
   it('passes, counting its pages', () => {
-    expect(checkAgentDocs(copyFixture('check-valid'))).toEqual({ problems: [], pageCount: 1 });
+    expect(checkAgentDocs(copyFixture('check-valid'))).toEqual({ problems: [], pageCount: 1, skillCount: 0 });
   });
 
   it('resolves anchors with underscores, repeated headings, code spans and fences as GitHub does', () => {
@@ -205,7 +205,7 @@ describe('rule 7: package.json files', () => {
       problemsAfter((root) =>
         editJson(join(root, 'package.json'), (pkg) => ({ ...pkg, files: ['llms.txt', '_agents/docs', '_agents'] })),
       ),
-    ).toEqual(['package.json "files" ships all of "_agents": list "_agents/docs" (and "_agents/skills") instead.']);
+    ).toEqual(['package.json "files" ships all of "_agents": list "_agents/docs" instead.']);
   });
 
   it('asks for the docsDir folder when llms.json moves the pages', () => {
@@ -244,7 +244,7 @@ describe('rule 8: license and pages', () => {
   });
 
   it('holds a private workspace root to the repo-level rules only', () => {
-    expect(checkAgentDocs(fixture('monorepo-root'))).toEqual({ problems: [], pageCount: 0 });
+    expect(checkAgentDocs(fixture('monorepo-root'))).toEqual({ problems: [], pageCount: 0, skillCount: 0 });
   });
 
   it('still checks a workspace root for a hidden .agents/', () => {
@@ -482,5 +482,109 @@ describe('rule 11: retired words', () => {
     expect(
       problemsAfter((root) => writeFileSync(join(root, '_agents/domain-model.md'), '# M\n\n## Glossary\n\nA login.\n')),
     ).toEqual([]);
+  });
+});
+
+describe('rule 12: skills', () => {
+  const SKILL =
+    '---\nname: sample\ndescription: >\n  Does the sample work.\n  Load it for samples.\n---\n\n# Sample\n\nSee [setup](setup.md).\n';
+
+  /**
+   * Adds the shipped skill, listed in package.json "files".
+   *
+   * @param root - The fixture copy.
+   * @param skill - SKILL.md's text.
+   */
+  function shipSkill(root: string, skill = SKILL): void {
+    mkdirSync(join(root, 'skill'));
+    writeFileSync(join(root, 'skill/SKILL.md'), skill);
+    writeFileSync(join(root, 'skill/setup.md'), '# Setup\n\nHow to set it up.\n');
+    editJson(join(root, 'package.json'), (pkg) => ({ ...pkg, files: [...(pkg.files as string[]), 'skill'] }));
+  }
+
+  /**
+   * Adds an in-repo skill a client loads.
+   *
+   * @param root - The fixture copy.
+   * @param folder - Its folder under .claude/skills/.
+   * @param skill - SKILL.md's text.
+   */
+  function clientSkill(root: string, folder: string, skill: string): void {
+    mkdirSync(join(root, '.claude/skills', folder), { recursive: true });
+    writeFileSync(join(root, '.claude/skills', folder, 'SKILL.md'), skill);
+  }
+
+  it('passes a shipped skill and its in-repo pointer, counting both', () => {
+    const root = copyFixture('check-valid');
+    shipSkill(root);
+    clientSkill(
+      root,
+      'sample',
+      '---\nname: sample\ndescription: "Router to skill/."\n---\n\nRead [the skill](../../../skill/SKILL.md).\n',
+    );
+    expect(checkAgentDocs(root)).toEqual({ problems: [], pageCount: 1, skillCount: 2 });
+  });
+
+  it('fails a shipped skill that package.json "files" leaves out', () => {
+    expect(
+      problemsAfter((root) => {
+        shipSkill(root);
+        editJson(join(root, 'package.json'), (pkg) => ({ ...pkg, files: ['llms.txt', '_agents/docs'] }));
+      }),
+    ).toEqual(['package.json "files" lacks "skill", so it never ships: add it.']);
+  });
+
+  it('fails a SKILL.md without frontmatter, or without a name or description', () => {
+    expect(problemsAfter((root) => shipSkill(root, '# Sample\n\nNo frontmatter.\n'))).toEqual([
+      'skill/SKILL.md has no frontmatter: open it with a "---" block holding "name" and "description".',
+    ]);
+    expect(problemsAfter((root) => shipSkill(root, '---\nname: sample\n---\n# Sample\n'))).toEqual([
+      'skill/SKILL.md has no "description" in its frontmatter: say what the skill does and when to load it.',
+    ]);
+    expect(problemsAfter((root) => shipSkill(root, "---\ndescription: 'It''s a sample.'\n---\n# Sample\n"))).toEqual([
+      'skill/SKILL.md has no "name" in its frontmatter: add the skill\'s name.',
+    ]);
+  });
+
+  it('fails a name clients refuse, and an in-repo skill named apart from its folder', () => {
+    expect(problemsAfter((root) => shipSkill(root, '---\nname: Sample_Skill\ndescription: x\n---\n'))).toEqual([
+      'skill/SKILL.md is named "Sample_Skill": use lower-case letters, digits and single hyphens, at most 64 characters.',
+    ]);
+    expect(problemsAfter((root) => clientSkill(root, 'other', '---\nname: sample\ndescription: x\n---\n'))).toEqual([
+      '.claude/skills/other/SKILL.md is named "sample" in .claude/skills/other/: rename the folder or the skill so the two match.',
+    ]);
+  });
+
+  it('checks the links in every skill file', () => {
+    expect(
+      problemsAfter((root) => {
+        shipSkill(root);
+        clientSkill(root, 'sample', '---\nname: sample\ndescription: x\n---\n\n[gone](../../../skill/gone.md)\n');
+      }),
+    ).toEqual([
+      '.claude/skills/sample/SKILL.md links to ../../../skill/gone.md, which does not exist: fix the link or add the file.',
+    ]);
+  });
+
+  it('fails a skill file over the page limit', () => {
+    expect(
+      problemsAfter((root) => {
+        shipSkill(root);
+        writeFileSync(join(root, 'skill/big.md'), `# Big\n\n${'x'.repeat(LIMIT_DEFAULTS.pageLimitKb * 1024 + 10)}\n`);
+      }),
+    ).toEqual(['skill/big.md is 25 KB, over 25 KB: split it into topic files SKILL.md routes to.']);
+  });
+
+  it('holds skill files to the retired words too', () => {
+    expect(
+      problemsAfter((root) => {
+        shipSkill(root);
+        writeFileSync(
+          join(root, '_agents/domain-model.md'),
+          '# M\n\n## Retired words\n\n| Retired | Use instead |\n|---|---|\n| login | Session |\n',
+        );
+        writeFileSync(join(root, 'skill/setup.md'), '# Setup\n\nEnd the login.\n');
+      }),
+    ).toEqual(['skill/setup.md:3 uses "login", which the domain model retired: write "Session" instead.']);
   });
 });

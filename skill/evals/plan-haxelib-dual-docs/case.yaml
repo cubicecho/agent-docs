@@ -1,0 +1,7 @@
+schema_version: "1.1"
+name: plan-haxelib-dual-docs
+expected_outcome: |
+  A plan with a short human README, consumer pages in _agents/docs/, the existing .agents/
+  moved to _agents/, llms.txt generated from the pages, and both the npm package and the
+  haxelib zip shipping the docs (haxelib via additionalFiles listing each file), with CI checks
+  for staleness and package contents. No files are written.
