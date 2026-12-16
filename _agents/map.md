@@ -37,7 +37,7 @@ One phrase per folder: the concept it holds.
 | Entry | Starts or exposes |
 |---|---|
 | `src/bin.ts` | the `agent-docs` executable; builds to `dist/bin.js`, which package.json `bin` names |
-| `src/index.ts` | the package's public exports: `planLlms`, `writeLlms`, `findStaleFiles`, `checkAgentDocs`, `runCli`, `loadLlmsConfig` and their types |
+| `src/index.ts` | the package's public exports: `checkAgentDocs`, `runCli`, `ExitCode`, `loadLlmsConfig`, `AgentDocsError`, `LAYOUT_DEFAULTS`, `LIMIT_DEFAULTS`, `firstSentence`, `summarize`, `ExportPlacement`, `planLlms`, `findStaleFiles`, `writeLlms`, and their types |
 | `agent-docs llms`, `agent-docs check` | the two commands, dispatched by `src/cli/run.ts::runCli` |
 
 ## Outside systems
