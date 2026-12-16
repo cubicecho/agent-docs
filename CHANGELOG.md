@@ -1,3 +1,16 @@
+# [0.5.0](https://github.com/cubicecho/agent-docs/compare/v0.4.0...v0.5.0) (2026-12-16)
+
+
+### Bug Fixes
+
+* read a file's frontmatter as frontmatter, not a setext heading ([e208554](https://github.com/cubicecho/agent-docs/commit/e2085546538138cddffa46b58a1ee94eeb1de65d))
+
+
+### Features
+
+* **check:** hold skills to the standard and make the package ship them ([aab0865](https://github.com/cubicecho/agent-docs/commit/aab08656d7bb18dfb7640eef0f70862921aca9e2))
+* ship the agent-docs skill in skill/ ([ded61c4](https://github.com/cubicecho/agent-docs/commit/ded61c4f23377a261a2f6a846f6f58b9b886cf2d))
+
 # [0.4.0](https://github.com/cubicecho/agent-docs/compare/v0.3.0...v0.4.0) (2026-12-11)
 
 
