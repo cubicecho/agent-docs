@@ -34,5 +34,5 @@ releases, and AGENTS.md makes adding any further runtime dependency an "Ask firs
 ### Consequences
 
 * Good, because the index lists what the compiler sees, and the dependency stays one, pinned.
-* Bad, because Node 22.12 or later is required, and an oxc-parser upgrade can change what the index lists — the smoke tests watch the sibling repos' output stay unchanged.
+* Bad, because Node 22.12 or later is required, and an oxc-parser upgrade can change what the index lists — the tests in `tests/exports/` and, where the sibling repos exist, `tests/smoke/` catch a change in what is listed.
 * Revisit if oxc-parser's parse behavior or its Node floor changes the docs consumers rely on.

@@ -1,7 +1,7 @@
 # AGENTS.md
 
 `@cubicecho/agent-docs`: the `agent-docs` CLI (`llms`, `check`), the functions behind it, and the `agent-docs`
-skill that applies them, which lives here in `skill/` and ships in the package. Node >= 22, ESM,
+skill that applies them, which lives here in `skill/` and ships in the package. Node >= 22.12, ESM,
 TypeScript, one runtime dependency: `oxc-parser`, pinned to an exact version, reads TypeScript. Everything else is
 Node built-ins.
 

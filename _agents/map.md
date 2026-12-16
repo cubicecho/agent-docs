@@ -23,9 +23,9 @@ One phrase per folder: the concept it holds.
 | `src/llms/` | planning, writing and checking llms.txt and the generated export pages |
 | `src/check/` | the twelve `check` rules |
 | `src/cli/` | argument handling; `src/bin.ts` is the executable |
-| `tests/` | vitest, one folder per `src/` concept; `tests/smoke/` reads the sibling repos read-only when they exist, and is skipped elsewhere |
+| `tests/` | vitest, in folders named after the `src/` folders they test; `tests/smoke/` reads the sibling repos read-only when they exist, and is skipped elsewhere |
 | `tests/fixtures/` | sample packages the tests read; never linted or type-checked |
-| `_agents/` | the project notes (this folder), and `docs/` with `llms.json`: the consumer pages that ship |
+| `_agents/` | the project notes (this folder), `llms.json` (the config `llms` and `check` read), and `docs/`: the consumer pages that ship |
 | `skill/` | the `agent-docs` skill, shipped; `skill/evals/` holds its tests and is left out of the package |
 | `.claude/skills/agent-docs/` | a pointer to `skill/`, for agents in this repo |
 | `.github/` | the CI and release workflows |

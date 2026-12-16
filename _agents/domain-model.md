@@ -29,7 +29,8 @@ Two use cases. `llms` works out an `LlmsPlan` with `planLlms`, then `writeLlms` 
 writing. `check` reads the package and returns problems, changing nothing. The dependencies point
 one way: `src/cli/` and `src/bin.ts` know about `src/llms/`, `src/check/` and `src/core/`;
 `src/llms/` knows about `src/exports/`, `src/markdown/` and `src/core/`; `src/check/` knows about
-`src/markdown/` and `src/core/`; `src/core/` knows about none of them.
+`src/markdown/` and `src/core/`; `src/exports/` and `src/markdown/` know only about `src/core/`;
+`src/core/` knows about none of them.
 
 ## Actors
 
@@ -83,7 +84,7 @@ What always holds, and the code that enforces it, in the EARS shapes (`modeling.
 |---|---|
 | The export index shall throw rather than drop an export it can't trace. | `src/exports/export-index.ts::buildExportIndex`, and `src/llms/plan.ts::exportIndexFor` for an entry point whose source is missing |
 | If a listed page has no `# Title` line or no summary paragraph, the system shall fail rather than list it. | `src/markdown/page.ts::describePage` |
-| llms.txt shall stay within `llmsLimitKb`, or the export index shall move to generated export pages. | `src/llms/plan.ts::planLlms` |
+| llms.txt shall stay within `llmsLimitKb`: when it would not, the export index shall move to generated export pages, and if it still would not, `llms` shall fail. | `src/llms/plan.ts::planLlms` |
 | The `llms` command shall write nothing when run with `--check` or `--stdout`. | `src/cli/run.ts::runLlms` |
 | The `check` command shall change nothing. | `src/check/check-agent-docs.ts::checkAgentDocs` |
 | A packed package shall keep git from tracking llms.txt. | `src/check/check-agent-docs.ts::generationProblems`, via `src/check/generation.ts::tracksLlms` |
