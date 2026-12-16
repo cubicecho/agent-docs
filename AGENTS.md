@@ -1,7 +1,7 @@
 # AGENTS.md
 
 `@cubicecho/agent-docs`: the `agent-docs` CLI (`llms`, `check`), the functions behind it, and the `agent-docs`
-skill that applies them, which lives here in `skill/` and ships in the package. Node >= 22, ESM,
+skill that applies them, which lives here in `skill/` and ships in the package. Node >= 22.12, ESM,
 TypeScript, one runtime dependency: `oxc-parser`, pinned to an exact version, reads TypeScript. Everything else is
 Node built-ins.
 
@@ -23,22 +23,8 @@ skill and the code rules in `coding-standards`. The docs standard this package e
 
 ## Layout
 
-| Folder | Holds |
-| --- | --- |
-| `src/core` | reading package.json, `_agents/llms.json` and the docs folder; the error type |
-| `src/markdown` | GitHub anchors, link extraction, frontmatter, a page's title and summary |
-| `src/exports` | reading TypeScript: comments, doc summaries, declarations, `exports` entries, the export index |
-| `src/llms` | planning, writing and checking llms.txt and the generated export pages |
-| `src/check` | the twelve `check` rules |
-| `src/cli` | argument handling; `src/bin.ts` is the executable |
-| `tests/fixtures` | sample packages the tests read; never linted or type-checked |
-| `skill/` | the `agent-docs` skill, shipped; `skill/evals/` holds its tests and is left out of the package |
-| `.claude/skills/agent-docs/` | a pointer to `skill/`, for agents in this repo |
-
-`defaults.ts` holds the tunables (the 25 KB and 100-line limits, folder names), `consts.ts` the facts.
-
-`tests/smoke` reads the sibling repos `libs/discovery-core` and `libs/mcp-discovery` when they exist,
-read-only, and is skipped elsewhere.
+A TypeScript ESM package: `src/` holds the CLI and the library, `skill/` the shipped skill,
+`_agents/` the project notes and the consumer docs. The folder table is in [_agents/map.md](_agents/map.md).
 
 ## Always
 
@@ -63,3 +49,10 @@ read-only, and is skipped elsewhere.
 - Write into another repo, including from a test: smoke tests use `planLlms` or `--stdout`.
 - Edit `llms.txt` by hand, or write the package version in prose.
 - Add AI attribution to commits.
+
+## Project notes
+
+- [Vision](_agents/vision.md): what this is for, and what it won't do.
+- [Domain model](_agents/domain-model.md): concepts, actors, invariants, glossary.
+- [Map](_agents/map.md): where things are, and what ships.
+- [Decisions](_agents/decisions/): why things are the way they are.
